@@ -24,7 +24,7 @@ internal sealed partial class CompanyTools(CachedRegistries registries, TimeProv
     private const string KrsSource = "KRS Open API (Ministerstwo Sprawiedliwości)";
     private const string KrsEndpoint = "https://api-krs.ms.gov.pl";
     private const string VatSource = "Wykaz podatników VAT / Biała Lista (Ministerstwo Finansów)";
-    private const string VatEndpoint = "https://wl-api.mf.gov.pl";
+    private const string VatEndpoint = "https://wykazpodatnikowvat.mf.gov.pl";
 
     [McpServerTool(Name = "lookup_company", Title = "Look up a Polish company", ReadOnly = true, OpenWorld = true, Idempotent = true, Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(CompanyOverview))]
     [Description("Looks up a Polish company or organisation by exactly one of NIP, REGON or KRS number. Combines the VAT whitelist (Biała Lista: VAT status, seat address, bank accounts) with the National Court Register (KRS: legal form, share capital, registration, removal). If the lookup is by NIP or REGON and KRS fails, the whitelist part is still returned, with the KRS error in warnings. Public registry data.")]

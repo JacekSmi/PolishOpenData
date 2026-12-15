@@ -55,7 +55,7 @@ public class BialaListaClientTests
         Assert.Equal("MVRqg-98jk3i1", result.RequestId);
         Assert.Empty(result.UnknownFields);
         Assert.Equal(new DateTimeOffset(2026, 9, 24, 0, 36, 1, TimeSpan.Zero), result.RequestDateTime.ToUniversalTime());
-        Assert.Equal("https://wl-api.mf.gov.pl/api/search/nip/7740001454?date=2026-09-24", stub.RequestUris.Single().ToString());
+        Assert.Equal("https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/7740001454?date=2026-09-24", stub.RequestUris.Single().ToString());
         Assert.StartsWith("PolishOpenData/", stub.UserAgents[0], StringComparison.Ordinal);
     }
 

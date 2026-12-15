@@ -6,7 +6,7 @@ using PolishOpenData.Internal;
 
 namespace PolishOpenData.BialaLista;
 
-// Wire DTOs for wl-api.mf.gov.pl (OpenAPI v1.6.0). Internal: the public surface is VatSubject and friends.
+// Wire DTOs for wykazpodatnikowvat.mf.gov.pl (OpenAPI v1.6.0). Internal: the public surface is VatSubject and friends.
 
 internal sealed class WlError
 {

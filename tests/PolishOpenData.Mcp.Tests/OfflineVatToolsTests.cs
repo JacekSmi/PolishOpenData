@@ -28,7 +28,7 @@ public sealed class OfflineVatToolsTests : IAsyncDisposable
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly StubHttpMessageHandler _stub = new(request =>
-        request.RequestUri!.Host == "plikplaski.mf.gov.pl" && request.RequestUri.AbsolutePath == "/pliki/20261013.7z"
+        request.RequestUri!.Host == "wykazpodatnikowvat.mf.gov.pl" && request.RequestUri.AbsolutePath == "/pliki/20261013.7z"
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Fixture.ReadBytes("bialalista-offline/20261013.7z")) }
             : StubHttpMessageHandler.Empty(HttpStatusCode.NotFound));
 
@@ -97,7 +97,7 @@ public sealed class OfflineVatToolsTests : IAsyncDisposable
         Assert.False(Result(result, 0).GetProperty("viaVirtualAccountMask").GetBoolean());
         Assert.Equal("exempt", Result(result, 1).GetProperty("status").GetString());
         Assert.Equal("not_found", Result(result, 2).GetProperty("status").GetString());
-        Assert.Contains("plikplaski.mf.gov.pl", data.GetProperty("source").GetProperty("endpoint").GetString(), StringComparison.Ordinal);
+        Assert.Contains("wykazpodatnikowvat.mf.gov.pl", data.GetProperty("source").GetProperty("endpoint").GetString(), StringComparison.Ordinal);
         Assert.Single(_stub.RequestUris);
     }
 

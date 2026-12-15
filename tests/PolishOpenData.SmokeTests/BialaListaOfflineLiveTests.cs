@@ -13,7 +13,7 @@ namespace PolishOpenData.SmokeTests;
 
 /// <summary>
 /// The offline whitelist against the real flat file (about 250 MB; one download per run). Cost per run: one flat-file
-/// download from plikplaski.mf.gov.pl (no quota) and one Biała Lista search request for two NIPs (2 of the 100 daily
+/// download from wykazpodatnikowvat.mf.gov.pl (no quota) and one Biała Lista search request for two NIPs (2 of the 100 daily
 /// searches), see <see cref="Live"/>. The preparation is cut off after 15 minutes and then
 /// skips the test (a slow MF server is not a regression); the test as a whole times out after 20. Set <see cref="KeepDirectoryVariable"/> to keep the prepared index (for the benchmarks)
 /// instead of deleting it.

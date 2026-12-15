@@ -19,7 +19,7 @@ public sealed class CompanyToolsTests : IDisposable
     private const string OrlenAccount = "06160011271843983820000034";
     private const string WrongAccount = "16160011271234567890123456";
     private const string KrsHost = "api-krs.ms.gov.pl";
-    private const string VatHost = "wl-api.mf.gov.pl";
+    private const string VatHost = "wykazpodatnikowvat.mf.gov.pl";
 
     // Built here (not a committed fixture): a minimal current extract whose free-text fields carry an obviously
     // synthetic 11-digit run, to prove get_krs_extract scrubs it before the summary leaves the server.

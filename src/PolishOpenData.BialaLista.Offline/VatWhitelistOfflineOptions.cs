@@ -8,7 +8,7 @@ namespace PolishOpenData.BialaLista.Offline;
 public sealed class VatWhitelistOfflineOptions
 {
     private string? _dataDirectory;
-    private Uri _baseAddress = new("https://plikplaski.mf.gov.pl/pliki/");
+    private Uri _baseAddress = new("https://wykazpodatnikowvat.mf.gov.pl/pliki/");
     private int _datesToKeep = 5;
     private TimeSpan _lockTimeout = TimeSpan.FromMinutes(15);
 
@@ -34,7 +34,7 @@ public sealed class VatWhitelistOfflineOptions
 
     /// <summary>
     /// The folder the flat files are downloaded from, as an absolute URI ending with <c>/</c>. Default
-    /// <c>https://plikplaski.mf.gov.pl/pliki/</c>.
+    /// <c>https://wykazpodatnikowvat.mf.gov.pl/pliki/</c>.
     /// </summary>
     /// <exception cref="ArgumentException">The value is not an absolute URI that ends with <c>/</c>.</exception>
     public Uri BaseAddress
