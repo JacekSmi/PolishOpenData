@@ -77,7 +77,7 @@ public sealed class VatWhitelistOfflineServiceCollectionExtensionsTests : IDispo
     {
         var options = new VatWhitelistOfflineOptions();
 
-        Assert.Equal("https://plikplaski.mf.gov.pl/pliki/", options.BaseAddress.AbsoluteUri);
+        Assert.Equal("https://wykazpodatnikowvat.mf.gov.pl/pliki/", options.BaseAddress.AbsoluteUri);
         Assert.Equal(5, options.DatesToKeep);
         Assert.Equal(TimeSpan.FromMinutes(15), options.LockTimeout);
         Assert.EndsWith(Path.Combine("PolishOpenData", "BialaListaOffline"), options.ResolveDataDirectory(), StringComparison.Ordinal);

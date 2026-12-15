@@ -19,7 +19,7 @@ namespace PolishOpenData.SmokeTests;
 public sealed partial class McpLiveTests(McpLiveFixture live) : IClassFixture<McpLiveFixture>
 {
     private const string KrsEndpoint = "https://api-krs.ms.gov.pl";
-    private const string VatEndpoint = "https://wl-api.mf.gov.pl";
+    private const string VatEndpoint = "https://wykazpodatnikowvat.mf.gov.pl";
 
     // Identifier fields hold validated numbers (a 14-digit REGON is legitimate); every other string is checked.
     private static readonly string[] IdentifierProperties = ["nip", "regon", "krs"];

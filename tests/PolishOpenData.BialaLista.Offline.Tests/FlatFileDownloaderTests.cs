@@ -12,7 +12,7 @@ namespace PolishOpenData.BialaLista.Offline.Tests;
 
 public sealed class FlatFileDownloaderTests : IDisposable
 {
-    private static readonly Uri BaseAddress = new("https://plikplaski.mf.gov.pl/pliki/");
+    private static readonly Uri BaseAddress = new("https://wykazpodatnikowvat.mf.gov.pl/pliki/");
     private static readonly DateOnly Today = new(2026, 10, 13);
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
@@ -137,7 +137,7 @@ public sealed class FlatFileDownloaderTests : IDisposable
     {
         var handler = new StubHttpMessageHandler(_ => Archive());
         await Download(handler);
-        Assert.Equal(new Uri("https://plikplaski.mf.gov.pl/pliki/20261013.7z"), Assert.Single(handler.RequestUris));
+        Assert.Equal(new Uri("https://wykazpodatnikowvat.mf.gov.pl/pliki/20261013.7z"), Assert.Single(handler.RequestUris));
     }
 
     [Fact]

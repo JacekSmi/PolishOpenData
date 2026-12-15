@@ -18,7 +18,7 @@ internal sealed class OfflineVatTools(IVatWhitelistOffline offline, TimeProvider
 {
     private const int MaxPairs = 50;
     private const string Source = "Plik płaski wykazu podatników VAT / Biała Lista (Ministerstwo Finansów)";
-    private const string Endpoint = "https://plikplaski.mf.gov.pl/pliki/";
+    private const string Endpoint = "https://wykazpodatnikowvat.mf.gov.pl/pliki/";
 
     [McpServerTool(Name = "check_vat_bank_account_offline", Title = "Check bank accounts against the VAT whitelist flat file", ReadOnly = true, OpenWorld = true, Idempotent = true, Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(VatAccountOfflineCheck))]
     [Description("Checks pairs of NIP and bank account against the Ministry of Finance daily flat file of the VAT whitelist (plik płaski): offline, no request limit, many pairs at once (up to 50), and nothing about the pairs leaves this machine. Answers active, exempt or not_found; not_found means not found in the file, not proof that the account is absent from the whitelist. The first call for a date downloads about 250 MB and takes several minutes, much longer when the Ministry's server is slow. It does not return a request ID; for a check with a request ID use check_vat_bank_account.")]
