@@ -16,7 +16,7 @@ public class CepikServiceCollectionTests
         var calls = 0;
         var handler = new StubHttpMessageHandler(request =>
         {
-            var response = StubHttpMessageHandler.Json(HttpStatusCode.OK, "{}");
+            var response = StubHttpMessageHandler.Json(HttpStatusCode.OK, "{\"data\":{}}");
             if (++calls == 1)
             {
                 response.Headers.TryAddWithoutValidation("Set-Cookie", "BIGipServer~x=abc; path=/");

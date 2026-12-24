@@ -196,6 +196,7 @@ public class CepikClientTests
     [InlineData("{\"data\":{}}")]
     [InlineData("<html>")]
     [InlineData("null")]
+    [InlineData("{}")]
     public async Task UnexpectedSuccessBody_ThrowsApiException(string body)
     {
         var (client, _) = Create(_ => StubHttpMessageHandler.Json(HttpStatusCode.OK, body));
@@ -204,7 +205,7 @@ public class CepikClientTests
 
         Assert.Equal(HttpStatusCode.OK, exception.StatusCode);
         Assert.Equal(body, exception.ResponseSnippet);
-        Assert.True(body == "null" || exception.InnerException is JsonException);
+        Assert.True(body is "null" or "{}" || exception.InnerException is JsonException);
     }
 
     private static DateOnly Date(string text) =>

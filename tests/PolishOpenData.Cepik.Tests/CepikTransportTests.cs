@@ -507,7 +507,7 @@ public class CepikTransportTests
     }
 
     /// <summary>One request as the handler saw it.</summary>
-    private sealed class Seen(Uri uri, string? cookie, bool connectionClose, string? accept)
+    internal sealed class Seen(Uri uri, string? cookie, bool connectionClose, string? accept)
     {
         public Uri Uri { get; } = uri;
 
@@ -519,7 +519,7 @@ public class CepikTransportTests
     }
 
     /// <summary>Answers from an async function (which may hang until cancelled); records headers and the peak number of requests in flight.</summary>
-    private sealed class AsyncHandler(Func<int, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+    internal sealed class AsyncHandler(Func<int, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
         private int _active;
         private int _maxConcurrency;
