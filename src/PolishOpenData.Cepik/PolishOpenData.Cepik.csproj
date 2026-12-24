@@ -4,8 +4,6 @@
     <RootNamespace>PolishOpenData.Cepik</RootNamespace>
     <Description>Typed .NET client for the CEPiK open data API (Ministerstwo Cyfryzacji): counts of registered vehicles by voivodeship, period, make, fuel and type, vehicle pages with technical fields, and the CEPiK dictionaries. Copes with the API's timeouts and count quirks. No key needed. Unofficial; not affiliated with the ministry.</Description>
     <PackageTags>$(PackageTags);cepik;vehicles;registrations;statistics</PackageTags>
-    <!-- Never shipped: no baseline to compare with yet. -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Http" />
