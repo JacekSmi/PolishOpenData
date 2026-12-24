@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using PolishOpenData.Internal;
@@ -24,7 +25,9 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
 
     /// <summary>
     /// Returns the body of a 2xx response. The caller's token surfaces as <see cref="OperationCanceledException"/>; the
-    /// operation deadline as <see cref="HttpRequestException"/> with a <see cref="TimeoutException"/> inside.
+    /// operation deadline as <see cref="QuotaExceededException"/> when the last answer was HTTP 429, otherwise as
+    /// <see cref="HttpRequestException"/> with a <see cref="TimeoutException"/> inside. An HTML block page on 200 is a
+    /// transient <see cref="PolishOpenDataApiException"/> with code <c>blocked</c>.
     /// </summary>
     public async Task<byte[]> GetAsync(string relativeUrl, CancellationToken callerToken, CancellationToken deadlineToken)
     {
@@ -59,11 +62,13 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
         var failures = 0;
         TimeSpan? quotaDelay = null;
         QuotaExceededException? quota = null;   // the last answer, while it was a 429
+        var answered = new StrongBox<bool>();    // this attempt got a non-429 answer: a held 429 is no longer the last one
         try
         {
             while (true)
             {
-                var (body, cause) = await AttemptAsync(relativeUrl, outerToken).ConfigureAwait(false);
+                answered.Value = false;
+                var (body, cause) = await AttemptAsync(relativeUrl, answered, outerToken).ConfigureAwait(false);
                 if (cause is null)
                 {
                     return body!;
@@ -96,14 +101,14 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
                 await Task.Delay(delay, outerToken).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (quota is not null && !callerToken.IsCancellationRequested && outerToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (quota is not null && !answered.Value && !callerToken.IsCancellationRequested && outerToken.IsCancellationRequested)
         {
             throw quota;
         }
     }
 
     // One attempt: the body of a 2xx response, or the cause of a retryable failure. Anything else is thrown.
-    private async Task<(byte[]? Body, Exception? Cause)> AttemptAsync(string relativeUrl, CancellationToken outerToken)
+    private async Task<(byte[]? Body, Exception? Cause)> AttemptAsync(string relativeUrl, StrongBox<bool> answered, CancellationToken outerToken)
     {
         using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(outerToken);
         attemptCts.CancelAfter(options.AttemptTimeout);
@@ -130,6 +135,7 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
         using (response)
         {
             var status = (int)response.StatusCode;
+            answered.Value = status != 429;
             if (response.IsSuccessStatusCode || status is 400 or 404 or 429)
             {
                 KeepNodeCookie(response);   // the application itself answered: stay on this node
@@ -139,7 +145,8 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
             {
                 if (response.IsSuccessStatusCode)
                 {
-                    return (await response.Content.ReadBytesAsync(token).ConfigureAwait(false), null);
+                    // a firewall in front of CEPiK would answer 200 with HTML (GUGiK does so to cloud runners)
+                    return (await response.ReadBodyRejectingBlockPageAsync(Service, token).ConfigureAwait(false), null);
                 }
 
                 if (status is 400 or 404)

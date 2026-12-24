@@ -29,7 +29,7 @@
 | [`PolishOpenData.Geo.Nts`](https://www.nuget.org/packages/PolishOpenData.Geo.Nts) | Optional NetTopologySuite adapter: `ParcelGeometry.ToNtsGeometry()` and `ToNtsPoint()` for area, intersection, buffer and distance on parcels | net10.0, netstandard2.0 |
 | [`PolishOpenData.Uug`](https://www.nuget.org/packages/PolishOpenData.Uug) | GUGiK UUG: geocode a Polish address to a WGS-84 point with a match accuracy, or find the nearest address to a point | net10.0, netstandard2.0 |
 | [`PolishOpenData.Rcn`](https://www.nuget.org/packages/PolishOpenData.Rcn) | GUGiK RCN (Rejestr Cen Nieruchomości): real estate transactions (premises, parcels, buildings) in an area and period, with price per m² statistics | net10.0, netstandard2.0 |
-| [`PolishOpenData.Mcp`](https://www.nuget.org/packages/PolishOpenData.Mcp) | MCP server for AI assistants: company lookup, VAT whitelist and bank-account check (online and offline), KRS extracts, parcels, address geocoding and property prices, identifier validation | .NET 10 tool |
+| [`PolishOpenData.Mcp`](https://www.nuget.org/packages/PolishOpenData.Mcp) | MCP server for AI assistants: company lookup (REGON, KRS, CEIDG), VAT whitelist and bank-account check (online and offline), KRS extracts, parcels, address geocoding and property prices, GUS local statistics, legal acts and Sejm data, vehicle registration counts, identifier validation | .NET 10 tool |
 
 ## Offline validation
 

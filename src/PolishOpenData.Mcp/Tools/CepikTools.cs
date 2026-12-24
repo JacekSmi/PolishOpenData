@@ -25,7 +25,7 @@ internal sealed class CepikTools(ICepikClient client, TimeProvider time)
     private const string VoivodeshipFix = "voivodeship: a code like 14, a name like mazowieckie, or all.";
 
     [McpServerTool(Name = CountToolName, Title = "Count vehicle registrations in Poland (CEPiK)", ReadOnly = true, OpenWorld = true, Idempotent = true, Destructive = false, UseStructuredContent = true, OutputSchemaType = typeof(CepikCountResult))]
-    [Description("Counts vehicles in the Polish vehicle register (CEPiK) by voivodeship and registration period, optionally by make, fuel and vehicle type. The period is at most 2 years (split a longer one). voivodeship all makes at least 17 requests and can take a few minutes. " + Caveat + " Public data (Ministerstwo Cyfryzacji, CEPiK): cite the source.")]
+    [Description("Counts vehicles in the Polish vehicle register (CEPiK) by voivodeship and registration period, optionally by make, fuel and vehicle type. The period is at most 2 years (split a longer one). voivodeship all makes at least 17 requests and can take a few minutes; one voivodeship can take up to a minute while CEPiK is busy. " + Caveat + " Public data (Ministerstwo Cyfryzacji, CEPiK): cite the source.")]
     public async Task<CallToolResult> CountVehicleRegistrations(
         [Description("Voivodeship: TERYT code (02 to 32, XX not determined), Polish name (for example mazowieckie), or all.")] string? voivodeship = null,
         [Description("First day of the period, YYYY-MM-DD.")] string? from = null,

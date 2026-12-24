@@ -17,7 +17,8 @@ public sealed class CepikClientOptions
     public TimeSpan AttemptTimeout { get; set; } = TimeSpan.FromSeconds(25);
 
     /// <summary>
-    /// Attempts per request after timeouts, 502/503/504 answers and connection failures, 1 to 5. Default 4. HTTP 429 answers
+    /// Attempts per request after timeouts, 502/503/504 answers, connection failures and CEPiK's spurious HTTP 404
+    /// <c>API-ERR-100005</c>, 1 to 5. Default 4. HTTP 429 answers
     /// do not count: they are retried until <see cref="OperationTimeout"/> (<see cref="NationalOperationTimeout"/> for a
     /// national count) ends the operation.
     /// </summary>

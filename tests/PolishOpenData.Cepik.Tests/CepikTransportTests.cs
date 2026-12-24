@@ -524,6 +524,37 @@ public class CepikTransportTests
     }
 
     [Fact]
+    public async Task TooManyRequests_ThenBodyStall_DeadlineExpires_ThrowsNotAnswering()
+    {
+        using var deadline = new CancellationTokenSource();
+        var body = new StallingStream();
+        var (transport, handler, _) = Create((n, _) => n == 1 ? Status(429, "cepik/error-429.json") : Stalled(200, body));
+
+        var call = transport.GetAsync(Url, CancellationToken.None, deadline.Token);
+        await body.Stalled.Task;
+        deadline.Cancel();
+
+        // the last answer was a 200 whose body stalled, not the 429 before it
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => Within(call));
+        Assert.IsType<TimeoutException>(ex.InnerException);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("text/html", "<html><body>Request Rejected</body></html>")]
+    [InlineData("application/json", "  <html>blocked</html>")]
+    public async Task HtmlBlockPageOn200_ThrowsBlocked(string mediaType, string html)
+    {
+        var (transport, handler, _) = Create((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(html, Encoding.UTF8, mediaType) }));
+
+        var ex = await Assert.ThrowsAsync<PolishOpenDataApiException>(() => transport.GetAsync(Url, CancellationToken.None, CancellationToken.None));
+
+        Assert.Equal("blocked", ex.ErrorCode);
+        Assert.True(ex.IsTransient);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
     public async Task Gate_SerialisesConcurrentCalls()
     {
         var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
