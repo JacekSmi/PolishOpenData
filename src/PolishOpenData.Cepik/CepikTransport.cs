@@ -81,7 +81,7 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
         using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(outerToken);
         attemptCts.CancelAfter(options.AttemptTimeout);
         var token = attemptCts.Token;
-        using var request = HttpHelpers.CreateGet(new Uri(options.BaseAddress, relativeUrl));
+        using var request = HttpHelpers.CreateGet(new Uri(options.ResolveBaseAddress(), relativeUrl));
         request.Headers.ConnectionClose = true;
         if (state.NodeCookie is { } cookie)
         {
@@ -93,11 +93,13 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
         {
             response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         }
-        catch (Exception ex) when (IsRetryable(ex, outerToken))
+        catch (Exception ex) when (IsAttemptFailure(ex, token))
         {
-            return (null, Dropped(ex));
+            return (null, Failed(ex, token, outerToken));
         }
 
+        // .NET Framework body reads ignore the token: disposing the response is what unblocks a stalled body
+        using var abort = token.Register(static r => ((HttpResponseMessage)r!).Dispose(), response);
         using (response)
         {
             var status = (int)response.StatusCode;
@@ -124,15 +126,15 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
                         HttpHelpers.Snippet(body));
                     if (status == 404 && first?.ErrorCode == SpuriousNotFound)
                     {
-                        return (null, Dropped(rejected));   // seen live on a valid URL: treat like a 5xx
+                        return (null, Failed(rejected, token, outerToken));   // seen live on a valid URL: treat like a 5xx
                     }
 
                     throw rejected;
                 }
             }
-            catch (Exception ex) when (IsRetryable(ex, outerToken))
+            catch (Exception ex) when (IsAttemptFailure(ex, token))
             {
-                return (null, Dropped(ex));
+                return (null, Failed(ex, token, outerToken));
             }
 
             if (status == 429)
@@ -147,24 +149,39 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
 
             if (status is 502 or 503 or 504)
             {
-                return (null, Dropped(new HttpRequestException("CEPiK answered HTTP " + status + ".")));
+                var message = "CEPiK answered HTTP " + status + ".";
+#if NET
+                return (null, Failed(new HttpRequestException(message, null, response.StatusCode), token, outerToken));
+#else
+                return (null, Failed(new HttpRequestException(message), token, outerToken));
+#endif
             }
 
-            // outside the catch above: a 500 from ThrowForStatusAsync is final, not retried
-            await response.ThrowForStatusAsync(Service, outerToken).ConfigureAwait(false);
+            try
+            {
+                await response.ThrowForStatusAsync(Service, token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (token.IsCancellationRequested)
+            {
+                // only a cut body read is retried: a 500 (or other 4xx) that arrived in time is final
+                return (null, Failed(ex, token, outerToken));
+            }
+
             throw new InvalidOperationException("unreachable");
         }
     }
 
-    // Own attempt timeout (any cancellation the caller and the deadline did not ask for) or a connection failure.
-    private static bool IsRetryable(Exception ex, CancellationToken outerToken) =>
-        ex is OperationCanceledException ? !outerToken.IsCancellationRequested : ex is HttpRequestException or IOException;
+    // A connection failure, or anything thrown while the attempt was being cancelled (a disposed response, an aborted read).
+    private static bool IsAttemptFailure(Exception ex, CancellationToken attemptToken) =>
+        ex is OperationCanceledException or HttpRequestException or IOException || attemptToken.IsCancellationRequested;
 
-    // A failed node: forget its cookie so the next attempt lets the balancer choose again.
-    private Exception Dropped(Exception ex)
+    // A failed node: forget its cookie so the next attempt lets the balancer choose again. The caller's cancellation and
+    // the deadline are rethrown; a cancelled attempt (own timeout) becomes a TimeoutException cause.
+    private Exception Failed(Exception ex, CancellationToken attemptToken, CancellationToken outerToken)
     {
+        outerToken.ThrowIfCancellationRequested();
         state.NodeCookie = null;
-        return ex is OperationCanceledException
+        return ex is OperationCanceledException || attemptToken.IsCancellationRequested
             ? new TimeoutException("CEPiK did not answer within " + options.AttemptTimeout + ".", ex)
             : ex;
     }

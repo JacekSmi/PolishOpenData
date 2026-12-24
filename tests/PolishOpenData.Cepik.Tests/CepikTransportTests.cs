@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -25,11 +27,23 @@ public class CepikTransportTests
     };
 
     private static (CepikTransport Transport, AsyncHandler Handler, CepikClientState State) Create(
-        Func<int, CancellationToken, Task<HttpResponseMessage>> respond, TimeSpan? attemptTimeout = null, string? cookie = null)
+        Func<int, CancellationToken, Task<HttpResponseMessage>> respond, TimeSpan? attemptTimeout = null, string? cookie = null, Action<CepikClientOptions>? configure = null)
     {
         var handler = new AsyncHandler(respond);
         var state = new CepikClientState { NodeCookie = cookie };
-        return (new CepikTransport(new HttpClient(handler), Options(attemptTimeout), state), handler, state);
+        var options = Options(attemptTimeout);
+        configure?.Invoke(options);
+        return (new CepikTransport(new HttpClient(handler), options, state), handler, state);
+    }
+
+    private static Task<HttpResponseMessage> Stalled(int status, StallingStream body) =>
+        Task.FromResult(new HttpResponseMessage((HttpStatusCode)status) { Content = new StreamContent(body) });
+
+    // Fails instead of hanging the run when a stalled body is never cut.
+    private static async Task<T> Within<T>(Task<T> call)
+    {
+        Assert.Same(call, await Task.WhenAny(call, Task.Delay(TimeSpan.FromSeconds(10))));
+        return await call;
     }
 
     private static Task<HttpResponseMessage> Ok(string body = "{\"data\":[]}") =>
@@ -94,7 +108,8 @@ public class CepikTransportTests
     [Fact]
     public async Task AttemptTimeout_ThenSuccess_RetriesWithoutCookie()
     {
-        var (transport, handler, _) = Create((n, ct) => n == 1 ? Hang(ct) : Ok(), Short, NodeCookie);
+        // 1 s, not 200 ms: the second attempt must answer in time even on a cold net472 run
+        var (transport, handler, _) = Create((n, ct) => n == 1 ? Hang(ct) : Ok(), TimeSpan.FromSeconds(1), NodeCookie);
 
         await transport.GetAsync(Url, CancellationToken.None, CancellationToken.None);
 
@@ -170,6 +185,9 @@ public class CepikTransportTests
 
         Assert.Contains("CEPiK is not answering", ex.Message, StringComparison.Ordinal);
         Assert.Equal(3, handler.Requests.Count);
+#if NET
+        Assert.Equal(HttpStatusCode.GatewayTimeout, Assert.IsType<HttpRequestException>(ex.InnerException).StatusCode);
+#endif
     }
 
     [Fact]
@@ -310,6 +328,82 @@ public class CepikTransportTests
     }
 
     [Fact]
+    public async Task BaseAddressWithoutTrailingSlash_KeepsItsLastSegment()
+    {
+        var (transport, handler, _) = Create((_, _) => Ok(), configure: o => o.BaseAddress = new Uri("https://example.test/api"));
+
+        await transport.GetAsync(Url, CancellationToken.None, CancellationToken.None);
+
+        Assert.Equal(new Uri("https://example.test/api/pojazdy?wojewodztwo=16"), handler.Requests[0].Uri);
+    }
+
+    [Fact]
+    public async Task TooManyRequests_DoublesTheDelay()
+    {
+        var (transport, handler, _) = Create(
+            (_, _) => Status(429, "cepik/error-429.json"),
+            configure: o =>
+            {
+                o.RetryDelay = TimeSpan.FromMilliseconds(50);
+                o.MaxAttempts = 4;
+            });
+        var clock = Stopwatch.StartNew();
+
+        await Assert.ThrowsAsync<QuotaExceededException>(() => transport.GetAsync(Url, CancellationToken.None, CancellationToken.None));
+
+        // 50 + 100 + 200 = 350 ms with doubling, 150 ms without; the bound leaves room for timer granularity
+        Assert.True(clock.ElapsedMilliseconds >= 300, clock.ElapsedMilliseconds + " ms");
+        Assert.Equal(4, handler.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(200)]   // ReadBytesAsync
+    [InlineData(400)]   // ReadJsonAsync
+    [InlineData(401)]   // ThrowForStatusAsync
+    public async Task BodyStall_IsCutByTheAttemptTimeout(int status)
+    {
+        var (transport, handler, state) = Create((_, _) => Stalled(status, new StallingStream()), Short, NodeCookie);
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => Within(transport.GetAsync(Url, CancellationToken.None, CancellationToken.None)));
+
+        Assert.Contains("CEPiK is not answering", ex.Message, StringComparison.Ordinal);
+        Assert.IsType<TimeoutException>(ex.InnerException);
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.Null(state.NodeCookie);
+    }
+
+    [Fact]
+    public async Task BodyStall_CallerCancellation_ThrowsOperationCanceled()
+    {
+        using var caller = new CancellationTokenSource();
+        var body = new StallingStream();
+        var (transport, handler, _) = Create((_, _) => Stalled(200, body));
+
+        var call = transport.GetAsync(Url, caller.Token, CancellationToken.None);
+        await body.Stalled.Task;
+        caller.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Within(call));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task BodyStall_DeadlineExpires_ThrowsNotAnsweringWithTimeoutInside()
+    {
+        using var deadline = new CancellationTokenSource();
+        var body = new StallingStream();
+        var (transport, handler, _) = Create((_, _) => Stalled(200, body));
+
+        var call = transport.GetAsync(Url, CancellationToken.None, deadline.Token);
+        await body.Stalled.Task;
+        deadline.Cancel();
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => Within(call));
+        Assert.IsType<TimeoutException>(ex.InnerException);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
     public async Task Gate_SerialisesConcurrentCalls()
     {
         var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -354,6 +448,62 @@ public class CepikTransportTests
         await first;
         await transport.GetAsync(Url, CancellationToken.None, CancellationToken.None);
         Assert.Equal(2, handler.Requests.Count);
+    }
+
+    /// <summary>
+    /// A body that sends one byte and then stalls, ignoring the cancellation token (like a socket read on .NET Framework);
+    /// only <see cref="Stream.Dispose()"/> ends the read, with an <see cref="IOException"/>.
+    /// </summary>
+#pragma warning disable CA1844 // the base memory-based ReadAsync forwards to the array-based one, which is all a test needs
+    private sealed class StallingStream : Stream
+#pragma warning restore CA1844
+    {
+        private readonly TaskCompletionSource<bool> _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _sentFirstByte;
+
+        public TaskCompletionSource<bool> Stalled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            if (!_sentFirstByte)
+            {
+                _sentFirstByte = true;
+                buffer[offset] = (byte)'{';
+                return 1;
+            }
+
+            Stalled.TrySetResult(true);
+            await _disposed.Task;   // the token is ignored on purpose
+            throw new IOException("The connection was aborted.");
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count, CancellationToken.None).GetAwaiter().GetResult();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            _disposed.TrySetResult(true);
+            base.Dispose(disposing);
+        }
     }
 
     /// <summary>One request as the handler saw it.</summary>

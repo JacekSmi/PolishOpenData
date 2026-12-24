@@ -31,6 +31,10 @@ public sealed class CepikClientOptions
     /// <summary>Time limit of a national (all voivodeships) operation. Default 5 min.</summary>
     public TimeSpan NationalOperationTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>The base address with a trailing slash, so relative URLs keep its last path segment.</summary>
+    internal Uri ResolveBaseAddress() =>
+        BaseAddress.AbsoluteUri.EndsWith('/') ? BaseAddress : new Uri(BaseAddress.AbsoluteUri + "/");
+
     internal void Validate()
     {
         if (BaseAddress is null || !BaseAddress.IsAbsoluteUri || BaseAddress.Scheme != Uri.UriSchemeHttps)
