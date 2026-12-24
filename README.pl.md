@@ -1,6 +1,6 @@
 # PolishOpenData
 
-**Biblioteki .NET i serwer MCP dla polskich rejestrów publicznych** — dane firm z KRS, Biała Lista podatników VAT ze sprawdzaniem rachunków (online albo offline na podstawie pliku płaskiego MF), klient rejestru GUS REGON (tylko biblioteka), wyszukiwanie działek ewidencyjnych (ULDK), geokodowanie adresów (UUG) i ceny transakcyjne nieruchomości (RCN) z GUGiK oraz walidacja offline NIP, REGON, numeru KRS, NRB i numeru księgi wieczystej (KW).
+**Biblioteki .NET i serwer MCP dla polskich rejestrów publicznych** — dane firm z KRS, Biała Lista podatników VAT ze sprawdzaniem rachunków (online albo offline na podstawie pliku płaskiego MF), klient rejestru GUS REGON (tylko biblioteka), wyszukiwanie działek ewidencyjnych (ULDK), geokodowanie adresów (UUG) i ceny transakcyjne nieruchomości (RCN) z GUGiK, statystyki rejestracji pojazdów (CEPiK) oraz walidacja offline NIP, REGON, numeru KRS, NRB i numeru księgi wieczystej (KW).
 
 🇬🇧 [English version](https://github.com/JacekSmi/PolishOpenData/blob/main/README.md)
 
@@ -17,6 +17,7 @@
 | `PolishOpenData.Regon` | GUS REGON (BIR1.2): wyszukiwanie po NIP/REGON/KRS, zapytania zbiorcze po 20, pełne raporty, sesja i ogranicznik zapytań; wymaga własnego, bezpłatnego klucza GUS |
 | `PolishOpenData.Ceidg` | CEIDG v3 (rejestr jednoosobowych działalności): wpisy po NIP, REGON lub identyfikatorze ze statusem, datami, adresem i PKD; wymaga własnego bezpłatnego tokenu API |
 | `PolishOpenData.Bdl` | GUS Bank Danych Lokalnych: jednostki (województwa, powiaty, gminy), wyszukiwanie wskaźników, wartości po latach (ludność, bezrobocie, budżety...); bez klucza |
+| `PolishOpenData.Cepik` | Statystyki rejestracji pojazdów z CEPiK: liczby pojazdów według województwa i okresu rejestracji, z filtrami po marce, paliwie, rodzaju pojazdu i nie tylko; strony z pojazdami i słowniki; bez klucza |
 | `PolishOpenData.Eli` | Akty prawne (API ELI Sejmu): wyszukiwanie w Dzienniku Ustaw i Monitorze Polskim, status, teksty jednolite i zmiany, pojedynczy artykuł jako zwykły tekst ze źródłem; bez klucza |
 | `PolishOpenData.Sejm` | API Sejmu: procesy legislacyjne i druki z powstałym aktem (id ELI), głosowania z wynikiem klubów, kluby i komisje; głosy posłów i składy tylko na żądanie; bez klucza |
 | `PolishOpenData.Geo.Core` | Typowane współrzędne polskie: `Pl1992Point` (EPSG:2180) i `Wgs84Point` z wbudowaną konwersją, `Pl1992Bbox`, `ParcelId` (identyfikator działki TERYT) |
@@ -159,6 +160,34 @@ foreach (var value in data.Series[0].Values)
 ```
 
 Nazwy zmiennych same w sobie mówią niewiele („ogółem, ogółem”): `GetSubjectAsync` zwraca temat, który je wyjaśnia. Komórka może mieć zero-zapychacz, które GUS oznacza jako tajemnicę statystyczną, brak lub dane jeszcze niedostępne; biblioteka zamienia je na `Value == null` i zachowuje znacznik GUS w `Flag`. Nieistniejący identyfikator nie jest błędem: zapytania o dane zwracają pusty wynik. Limity anonimowe to 5 zapytań na sekundę, 100 na 15 minut, 1000 na 12 godzin i 10 000 na tydzień (błędny `ClientId` nie jest odrzucany, po cichu dostajesz limity anonimowe); klient sam się nie ogranicza i niczego nie ponawia, a `GetDataByVariableAsync` zużywa jedno zapytanie na 100 jednostek (wszystkie gminy w Polsce to około 25). Dane mają licencję CC BY 4.0: podawaj „Główny Urząd Statystyczny, Bank Danych Lokalnych”. Kod TERYT w `BdlUnit.Teryt` jest wyliczany z identyfikatora jednostki, czego GUS nie dokumentuje.
+
+## Rejestracje pojazdów: CEPiK
+
+`PolishOpenData.Cepik` czyta publiczne API pojazdów CEPiK (Centralna Ewidencja Pojazdów i Kierowców, `api.cepik.gov.pl`): liczy pojazdy w województwie lub w całym kraju dla wybranego okresu, czyta strony z pojazdami i ich danymi technicznymi oraz słowniki dopuszczalnych wartości. Klucz nie jest potrzebny.
+
+```bash
+dotnet add package PolishOpenData.Cepik
+```
+
+```csharp
+services.AddCepikClient();
+var cepik = provider.GetRequiredService<ICepikClient>();
+var electricCars = await cepik.CountVehiclesAsync(
+    new CepikVehicleQuery(CepikVoivodeship.Opolskie, new DateOnly(2026, 11, 1))
+    {
+        To = new DateOnly(2026, 11, 30),
+        VehicleType = "SAMOCHÓD OSOBOWY",
+        Fuel = "ENERGIA ELEKTRYCZNA",
+    });
+Console.WriteLine($"Samochody elektryczne: {electricCars.Count}");
+```
+
+- **Co jest liczone.** Liczone są pojazdy zarejestrowane dziś (chyba że onlyRegistered to false) w województwie, w którym są zarejestrowane teraz, według daty pierwszej rejestracji w Polsce (albo ostatniej, przy dateType last). W bibliotece to właściwości `OnlyRegistered` i `DateType` w `CepikVehicleQuery`.
+- **Najwyżej 2 lata w jednym zapytaniu.** Dłuższy okres podziel.
+- **Bywa wolno lub niedostępnie.** CEPiK potrafi odpowiadać wolno albo przez chwilę nie odpowiadać; klient ponawia zapytania, a gdy to nie pomaga, rzuca wyjątek, który to mówi. Ma własne ponowienia i limity czasu, więc nie dodawaj kolejnych do klienta HTTP. Wysyła jedno zapytanie naraz.
+- **Cały kraj.** `CountVehiclesInAllVoivodeshipsAsync` wysyła co najmniej 17 zapytań i może trwać kilka minut.
+- **Dokładne wartości.** CEPiK odrzuca nieznaną markę, paliwo, rodzaj pojazdu lub pochodzenie (np. literówkę w nazwie marki); dopuszczalne wartości zwraca `GetDictionaryAsync`. Nieznany model nie jest odrzucany, po prostu nic do niego nie pasuje.
+- **Źródło i licencja.** Podawaj źródło: „Source: Ministerstwo Cyfryzacji, Centralna Ewidencja Pojazdów i Kierowców (api.cepik.gov.pl)”. dane.gov.pl podaje dla tego zbioru CC BY 4.0, ale samo API mówi „brak”, więc oznaczenie licencji jest niejasne; dane są udostępniane do ponownego wykorzystywania na podstawie art. 80ce Prawa o ruchu drogowym i ustawy o otwartych danych.
 
 ## Akty prawne: ELI Sejmu
 
@@ -333,6 +362,8 @@ Konfiguracje dla VS Code, Claude Desktop i Cursor: zob. [README.md](https://gith
 Narzędzia: `find_statistical_unit`, `search_statistics` i `get_statistics` (statystyka lokalna GUS: znajdź jednostkę, wskaźnik i odczytaj wartości po latach), `search_legal_acts`, `get_legal_act` i `get_legal_article` (akty prawne z API ELI Sejmu: wyszukiwanie, status i aktualność tekstu, pojedynczy artykuł lub § rozporządzenia jako tekst ze źródłem; zawsze czytaj `isCurrent` i `warning`, bo API udostępnia HTML tylko do 2024 roku), `lookup_company` (dane firmy po NIP/REGON/KRS), `check_vat_bank_account` (Biała Lista przed zapłatą faktury), `check_vat_bank_account_offline` (to samo z pliku płaskiego MF: bez limitu zapytań, do 50 par naraz, bez identyfikatora zapytania, a sprawdzane pary nie opuszczają komputera; pierwsze wywołanie dla danej daty pobiera ok. 250 MB, co trwa kilka minut, a przy wolnym serwerze MF znacznie dłużej; `not_found` oznacza „nie znaleziono w pliku”; zmienna `POLISHOPENDATA_OFFLINE_DIR` wskazuje lokalny folder danych, nie udział sieciowy), `get_krs_extract` (zarząd, kapitał, PKD), `find_parcel` (działka po identyfikatorze, współrzędnych WGS-84 — najpierw szerokość — adresie albo nazwie obrębu i numerze, np. „Krzewina 134” zwraca wszystkie pasujące działki; wynik to identyfikator, numer, obręb, gmina, powiat, województwo i środek prostokąta otaczającego; `includeGeometry` dodaje pełną granicę w WKT w EPSG:4326, nie dla wyszukiwania po nazwie obrębu; adres daje działkę tylko wtedy, gdy wskazuje dokładnie jeden punkt adresowy — wejście do budynku, niekoniecznie całą nieruchomość — w przeciwnym razie zwracani są kandydaci geokodera; bez powierzchni działki, bo ULDK jej nie podaje; źródła: ULDK, a dla adresu także UUG, w polu `sources`), `geocode_address` (adres na współrzędne WGS-84 z dokładnością dopasowania; każde dopasowanie mówi, czy jest adresem, ulicą czy miejscowością — niepełny adres daje punkt reprezentatywny ulicy lub miejscowości; źródło: UUG, w polu `source`), `property_prices` (za ile sprzedano nieruchomości w okolicy: mediana i kwartyle ceny za m² mieszkań — sprzedaży rynkowych całych lokali, czyli ceny lokalu podzielonej przez jego powierzchnię użytkową — oraz najnowsze pojedyncze transakcje lokalami, działkami lub budynkami, z rejestru RCN przez GUGiK; szukasz dokładnie jednym z: adres — musi wskazywać jeden punkt adresowy, w przeciwnym razie zwracani są kandydaci geokodera — współrzędne WGS-84, najpierw szerokość, albo czterocyfrowy kod powiatu; dla adresu i współrzędnych podajesz promień od 50 do 2500 m, domyślnie 500; domyślny okres to ostatnie 24 miesiące, a domyślna funkcja lokalu to mieszkalna — `premisesFunction` przyjmuje też garage, commercial, other i any; dane są opóźnione o miesiące, więc każda odpowiedź mówi, jak stara jest najnowsza transakcja; gdy pasuje więcej niż 1000 transakcji, narzędzie zwraca błąd z prośbą o zawężenie obszaru, okresu lub filtrów zamiast niepełnej odpowiedzi; transakcja pokazuje datę, cenę, adres, piętro, powierzchnię, rynek, numer aktu oraz kupującego i sprzedającego tylko według rodzaju — osoba fizyczna, firma itd. — notariusz nigdy nie jest pokazywany i nie ma wyszukiwania po osobie; tylko informacyjnie, to nie wycena; źródła: RCN, a dla adresu także UUG, w polu `sources`), `lookup_regon` (opcjonalnie, wymaga Twojego klucza GUS) i `validate_identifier` (walidacja numerów offline).
 
 Narzędzia parlamentarne (bez klucza): `search_sejm_processes`, `get_sejm_process`, `search_sejm_votings`, `get_sejm_voting` i `get_sejm_body` (API Sejmu: procesy legislacyjne ze statusem, osią czasu i aktem ELI, głosowania z wynikiem klubów, kluby i komisje). Głosy podawane są klubami; głos pojedynczego posła i nazwiska członków klubów lub komisji tylko po `includeMpVotes` lub `includeMembers`, jako dane osobowe. Uchwalenie to jeszcze nie ustawa: akt (id ELI dla `get_legal_act`) jest tylko wtedy, gdy powstał. Wynik głosowania (przyjęto lub odrzucono) to wniosek z liczby głosów za, nie pole API. Podawaj źródło: Sejm RP, API Sejmu.
+
+Narzędzia pojazdowe (bez klucza): `count_vehicle_registrations` i `list_vehicle_dictionary` (CEPiK). Liczenie przyjmuje województwo (kod, nazwę albo `all`, wtedy także z sumą dla kraju) i okres najwyżej 2 lat, opcjonalnie z filtrem po marce, paliwie i rodzaju pojazdu. Liczone są pojazdy zarejestrowane dziś (chyba że onlyRegistered to false) w województwie, w którym są zarejestrowane teraz, według daty pierwszej rejestracji w Polsce (albo ostatniej, przy dateType last). CEPiK potrafi odpowiadać wolno albo przez chwilę nie odpowiadać, a `all` to co najmniej 17 zapytań i nawet kilka minut. CEPiK odrzuca nieznaną markę, paliwo lub rodzaj pojazdu: pisownię sprawdzisz przez `list_vehicle_dictionary` (słowniki województw, marek, paliw, rodzajów pojazdów, pochodzenia i sposobów produkcji, najwyżej 50 pozycji naraz z liczbą dopasowań). Podawaj źródło: „Source: Ministerstwo Cyfryzacji, Centralna Ewidencja Pojazdów i Kierowców (api.cepik.gov.pl)”; oznaczenie licencji jest niejasne (zob. [Rejestracje pojazdów](#rejestracje-pojazdów-cepik)).
 
 ## Księgi wieczyste
 

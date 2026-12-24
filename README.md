@@ -1,6 +1,6 @@
 # PolishOpenData
 
-**.NET libraries and an MCP server for Polish public registers** — company lookup in KRS, the VAT whitelist (Biała Lista) with bank-account checks (online, or offline against the Ministry of Finance flat file), a client for the GUS REGON register (library only), cadastral parcel lookup (ULDK), address geocoding (UUG) and real estate transaction prices (RCN) from GUGiK, and offline validation of NIP, REGON, KRS, NRB and land-registry (KW) numbers.
+**.NET libraries and an MCP server for Polish public registers** — company lookup in KRS, the VAT whitelist (Biała Lista) with bank-account checks (online, or offline against the Ministry of Finance flat file), a client for the GUS REGON register (library only), cadastral parcel lookup (ULDK), address geocoding (UUG) and real estate transaction prices (RCN) from GUGiK, vehicle registration statistics (CEPiK), and offline validation of NIP, REGON, KRS, NRB and land-registry (KW) numbers.
 
 [![CI](https://github.com/JacekSmi/PolishOpenData/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JacekSmi/PolishOpenData/actions/workflows/ci.yml?query=branch%3Amain)
 [![NuGet](https://img.shields.io/nuget/v/PolishOpenData.Mcp?label=PolishOpenData.Mcp)](https://www.nuget.org/packages/PolishOpenData.Mcp)
@@ -21,6 +21,7 @@
 | [`PolishOpenData.Regon`](https://www.nuget.org/packages/PolishOpenData.Regon) | GUS REGON (BIR1.2): search by NIP/REGON/KRS, batches of 20, full reports, session and request limiter; needs your own free GUS key | net10.0, netstandard2.0 |
 | [`PolishOpenData.Ceidg`](https://www.nuget.org/packages/PolishOpenData.Ceidg) | CEIDG v3 (register of sole traders): entries by NIP, REGON or id with status, dates, address and PKD; needs your own free API token | net10.0, netstandard2.0 |
 | [`PolishOpenData.Bdl`](https://www.nuget.org/packages/PolishOpenData.Bdl) | GUS Bank Danych Lokalnych: find voivodeships, powiats and gminas, search indicators, read values by year (population, unemployment, budgets...); no key needed | net10.0, netstandard2.0 |
+| [`PolishOpenData.Cepik`](https://www.nuget.org/packages/PolishOpenData.Cepik) | CEPiK vehicle registration statistics: counts by voivodeship and registration period, filtered by make, fuel, vehicle type and more; vehicle pages and dictionaries; no key needed | net10.0, netstandard2.0 |
 | [`PolishOpenData.Eli`](https://www.nuget.org/packages/PolishOpenData.Eli) | Polish legal acts (Sejm ELI API): find acts in Dziennik Ustaw and Monitor Polski, status, consolidated texts and amendments, one article as plain text with provenance; no key needed | net10.0, netstandard2.0 |
 | [`PolishOpenData.Sejm`](https://www.nuget.org/packages/PolishOpenData.Sejm) | Sejm parliament API: legislative processes and prints with the resulting act (ELI id), votings with the result per club, clubs and committees; individual votes and members only on request; no key needed | net10.0, netstandard2.0 |
 | [`PolishOpenData.Geo.Core`](https://www.nuget.org/packages/PolishOpenData.Geo.Core) | Typed Polish coordinates: `Pl1992Point` (EPSG:2180) and `Wgs84Point` with a built-in conversion, `Pl1992Bbox`, `ParcelId` (TERYT parcel identifier) | net10.0, netstandard2.0 |
@@ -182,6 +183,34 @@ foreach (var value in data.Series[0].Values)
 ```
 
 Variable names mean little alone ("ogółem, ogółem"): `GetSubjectAsync` gives the topic that makes them readable. A cell can be a placeholder zero that GUS marks as confidential, not applicable or not yet published; the library turns those into `Value == null` and keeps GUS's flag in `Flag`. An id that does not exist is not an error: the data calls return an empty result. Anonymous limits are 5 requests per second, 100 per 15 minutes, 1,000 per 12 hours and 10,000 per week (a wrong `ClientId` is not rejected, you silently get the anonymous limits); the client neither limits itself nor retries, and `GetDataByVariableAsync` spends one request per 100 units (all gminas of Poland are about 25). The data is licensed CC BY 4.0: cite "Główny Urząd Statystyczny, Bank Danych Lokalnych". The TERYT code in `BdlUnit.Teryt` is derived from the unit id, which GUS does not document.
+
+## Vehicle registrations: CEPiK
+
+`PolishOpenData.Cepik` reads the public vehicle API of CEPiK (Centralna Ewidencja Pojazdów i Kierowców, `api.cepik.gov.pl`): count the vehicles of a voivodeship or of the whole country for a period, read pages of vehicles with their technical fields, and read the dictionaries of accepted values. No key is needed.
+
+```bash
+dotnet add package PolishOpenData.Cepik
+```
+
+```csharp
+services.AddCepikClient();
+var cepik = provider.GetRequiredService<ICepikClient>();
+var electricCars = await cepik.CountVehiclesAsync(
+    new CepikVehicleQuery(CepikVoivodeship.Opolskie, new DateOnly(2026, 11, 1))
+    {
+        To = new DateOnly(2026, 11, 30),
+        VehicleType = "SAMOCHÓD OSOBOWY",
+        Fuel = "ENERGIA ELEKTRYCZNA",
+    });
+Console.WriteLine($"Electric cars: {electricCars.Count}");
+```
+
+- **What is counted.** Counts vehicles registered today (unless onlyRegistered is false) in the voivodeship where they are registered now, by the date of their first registration in Poland (or the last one, with dateType last). In the library these are `OnlyRegistered` and `DateType` of `CepikVehicleQuery`.
+- **At most 2 years per query.** Split a longer period.
+- **Slow or unavailable at times.** CEPiK can be slow or briefly unavailable; the client retries and, when that does not help, throws an exception that says so. It has its own retries and time limits, so do not add more to the HTTP client. It sends one request at a time.
+- **National counts.** `CountVehiclesInAllVoivodeshipsAsync` makes at least 17 requests and can take a few minutes.
+- **Exact values.** CEPiK rejects an unknown make, fuel, vehicle type or origin (for example a misspelt make); read the accepted values with `GetDictionaryAsync`. An unknown model is not rejected, it just matches nothing.
+- **Source and licence.** Cite it: "Source: Ministerstwo Cyfryzacji, Centralna Ewidencja Pojazdów i Kierowców (api.cepik.gov.pl)". dane.gov.pl lists the dataset as CC BY 4.0, but the API itself says "brak" (none), so the licence label is unclear; the data are published for re-use under art. 80ce of Prawo o ruchu drogowym and the open data act.
 
 ## Legal acts: Sejm ELI
 
@@ -400,6 +429,8 @@ claude mcp add --transport stdio --scope user polish-open-data -- dotnet dnx Pol
 
 **Parliament tools (no key).** `search_sejm_processes`, `get_sejm_process`, `search_sejm_votings`, `get_sejm_voting` and `get_sejm_body` read the Sejm API. Votes come per club; a deputy's own vote and the names of club or committee members appear only with `includeMpVotes` or `includeMembers`, one voting or body per call, and the answer says they are personal data. A process the Sejm passed is not necessarily a law: `get_sejm_process` gives the ELI id of the resulting act (for `get_legal_act`) only when there is one. A voting's pass or fail is an inference (yes against the required majority), not a field the API has. The API cannot sort, so the tools use extra requests for newest-first lists. Cite the source: Sejm RP, API Sejmu.
 
+**Vehicle tools (no key).** `count_vehicle_registrations` and `list_vehicle_dictionary` read CEPiK. The count takes a voivodeship (code, name or `all`) and a period of at most 2 years, optionally filtered by make, fuel and vehicle type. Counts vehicles registered today (unless onlyRegistered is false) in the voivodeship where they are registered now, by the date of their first registration in Poland (or the last one, with dateType last). CEPiK can be slow or briefly unavailable, and `all` makes at least 17 requests and can take a few minutes. CEPiK rejects an unknown make, fuel or vehicle type: check the spelling with `list_vehicle_dictionary`. Cite "Source: Ministerstwo Cyfryzacji, Centralna Ewidencja Pojazdów i Kierowców (api.cepik.gov.pl)"; the licence label is unclear (see [Vehicle registrations](#vehicle-registrations-cepik)).
+
 Claude Code (`claude mcp add --env`) and VS Code (`env` in `.vscode/mcp.json`) take the same variable.
 
 | Tool | What it answers |
@@ -424,6 +455,8 @@ Claude Code (`claude mcp add --env`) and VS Code (`env` in `.vscode/mcp.json`) t
 | `search_sejm_votings` | "Which votings were there?": votings by sitting, date range or title text with the official totals and whether it looks like the final passage; oldest first, no total. No key. |
 | `get_sejm_voting` | "How did the clubs vote?": one voting with yes, no, abstain, absent per club (summed from the individual votes and checked against the official totals) and an inferred outcome; individual deputies' votes only with `includeMpVotes`. No key. |
 | `get_sejm_body` | "Which clubs and committees are there?": clubs or committees with member counts, one with its scope and, for a committee, the seats per club; member names only with `includeMembers`. No key. |
+| `count_vehicle_registrations` | "How many electric vehicles first registered in Poland last month are registered in Opolskie now?": counts by voivodeship (or `all`, with a total) for a period of at most 2 years, optionally by make, fuel and vehicle type. No key. |
+| `list_vehicle_dictionary` | "How does CEPiK spell this make or fuel?": values of the voivodeship, make, fuel, vehicle-type, origin and production-method dictionaries, at most 50 per call with the number of matches. No key. |
 | `validate_identifier` | Offline checksum validation of NIP, REGON, KRS, NRB and KW numbers, with typo suggestions |
 
 ## Land-registry (KW) numbers
