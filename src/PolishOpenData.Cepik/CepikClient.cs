@@ -77,8 +77,8 @@ public sealed class CepikClient : ICepikClient
         var wire = await GetAsync(BuildVehiclesUrl(query, page, limit), CepikJson.Vehicles, w => w.Data is not null, cancellationToken, deadline.Token).ConfigureAwait(false);
 
         // limit + 1 (or page * limit + 1, a "has more" estimate) is what CEPiK answers while it is still counting; a real
-        // count of that size cannot be told apart
-        var count = wire.Meta?.Count is { } n && n != limit + 1 && n != (long)page * limit + 1 ? n : (long?)null;
+        // count of that size cannot be told apart. A negative count is nonsense: unknown as well.
+        var count = wire.Meta?.Count is { } n && n >= 0 && n != limit + 1 && n != (long)page * limit + 1 ? n : (long?)null;
         return CepikMapper.ToPage(wire, page, limit, count);
     }
 

@@ -25,7 +25,7 @@
 | `PolishOpenData.Geo.Nts` | Opcjonalny adapter NetTopologySuite: `ParcelGeometry.ToNtsGeometry()` i `ToNtsPoint()` do liczenia pola, części wspólnej, bufora i odległości na działkach |
 | `PolishOpenData.Uug` | UUG GUGiK: geokodowanie polskiego adresu do punktu WGS-84 z dokładnością dopasowania oraz najbliższy adres dla punktu |
 | `PolishOpenData.Rcn` | RCN GUGiK (Rejestr Cen Nieruchomości): transakcje nieruchomościami (lokale, działki, budynki) na wskazanym obszarze i w wybranym okresie, ze statystyką ceny za m² |
-| `PolishOpenData.Mcp` | Serwer MCP dla asystentów AI: dane firmy, Biała Lista i sprawdzanie rachunku (online i offline), odpisy KRS, działki, geokodowanie adresów i ceny nieruchomości, walidacja numerów |
+| `PolishOpenData.Mcp` | Serwer MCP dla asystentów AI: dane firmy (REGON, KRS, CEIDG), Biała Lista i sprawdzanie rachunku (online i offline), odpisy KRS, działki, geokodowanie adresów i ceny nieruchomości, statystyki GUS BDL, akty prawne i dane Sejmu, liczby rejestracji pojazdów, walidacja numerów |
 
 Biblioteki działają na .NET 10 oraz .NET Framework / starszych .NET (netstandard2.0) — także w dodatkach do systemów ERP.
 

@@ -171,6 +171,7 @@ public class CepikClientTests
     [InlineData(31, null)]
     [InlineData(11, null)]
     [InlineData(1161, 1161L)]
+    [InlineData(-1, null)]   // nonsense: unknown, like a placeholder
     public async Task GetVehicles_LaterPagePlaceholderCount_IsNull(long count, long? expected)
     {
         var (client, _) = Create(_ => StubHttpMessageHandler.Json(HttpStatusCode.OK, "{\"data\":[],\"meta\":{\"count\":" + count + "}}"));
@@ -209,7 +210,7 @@ public class CepikClientTests
 
     [Theory]
     [InlineData("{\"data\":{}}")]
-    [InlineData("<html>")]
+    [InlineData("[]")]   // HTML is a block page: CepikTransportTests.HtmlBlockPageOn200_ThrowsBlocked
     [InlineData("null")]
     [InlineData("{}")]
     public async Task UnexpectedSuccessBody_ThrowsApiException(string body)
