@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol.Protocol;
 using PolishOpenData.Cepik;
 using PolishOpenData.Tests.Shared;
@@ -30,8 +31,9 @@ public sealed class CepikToolsTests : IAsyncDisposable
         }
     }
 
-    // fastRetries: the production client waits seconds between asks and retries, so those tests register one with tiny delays.
-    private async Task<CallToolResult> CallAsync(StubHttpMessageHandler handler, string tool, Dictionary<string, object?> args, bool fastRetries = false)
+    // fastRetries: the production client waits seconds between asks and retries, so those tests register one with tiny
+    // delays (or with the given options).
+    private async Task<CallToolResult> CallAsync(StubHttpMessageHandler handler, string tool, Dictionary<string, object?> args, bool fastRetries = false, CepikClientOptions? options = null, TimeProvider? clock = null)
     {
         if (_session is not null)
         {
@@ -42,13 +44,13 @@ public sealed class CepikToolsTests : IAsyncDisposable
             http =>
             {
                 http.ConfigurePrimaryHttpMessageHandler(() => handler);
-                if (fastRetries && http.Name.Contains("Cepik", StringComparison.Ordinal))
+                if ((fastRetries || options is not null) && http.Name.Contains("Cepik", StringComparison.Ordinal))
                 {
-                    var client = new CepikClient(new HttpClient(handler), new CepikClientOptions { RetryDelay = TimeSpan.Zero, CountRetryDelay = TimeSpan.Zero });
+                    var client = new CepikClient(new HttpClient(handler), options ?? new CepikClientOptions { RetryDelay = TimeSpan.Zero, CountRetryDelay = TimeSpan.Zero });
                     http.Services.AddSingleton<ICepikClient>(client);
                 }
             },
-            null,
+            clock,
             TestContext.Current.CancellationToken);
         return await _session.Client.CallToolAsync(tool, args, cancellationToken: TestContext.Current.CancellationToken);
     }
@@ -160,8 +162,10 @@ public sealed class CepikToolsTests : IAsyncDisposable
     public async Task TooManyRequests_ExplainsTheSharedLimit(string tool)
     {
         var handler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.FromFixture(HttpStatusCode.TooManyRequests, "cepik/error-429.json"));
+        var options = new CepikClientOptions { RetryDelay = TimeSpan.FromMilliseconds(10), OperationTimeout = TimeSpan.FromMilliseconds(500) };
 
-        var result = await CallAsync(handler, tool, tool == CountTool ? Query() : new() { ["dictionary"] = "fuels" }, fastRetries: true);
+        // a 429 streak ends only at the operation deadline, however many attempts it took
+        var result = await CallAsync(handler, tool, tool == CountTool ? Query() : new() { ["dictionary"] = "fuels" }, options: options);
 
         Assert.True(result.IsError);
         Assert.Equal("CEPiK limits parallel connections for all its users; try again in a minute.", Text(result));
@@ -199,9 +203,9 @@ public sealed class CepikToolsTests : IAsyncDisposable
     }
 
     [Theory]
-    [InlineData("dateType", "newest")]
-    [InlineData("make", "A\u0001")]
-    public async Task Count_BadOption_ReturnsError_NoRequest(string name, string value)
+    [InlineData("dateType", "newest", "dateType: first or last.")]
+    [InlineData("make", "A\u0001", "Make must have 1 to 100 characters and no control characters.")]
+    public async Task Count_BadOption_ReturnsError_NoRequest(string name, string value, string expected)
     {
         var handler = Counting(1);
         var args = Query();
@@ -210,8 +214,22 @@ public sealed class CepikToolsTests : IAsyncDisposable
         var result = await CallAsync(handler, CountTool, args);
 
         Assert.True(result.IsError);
-        Assert.DoesNotContain("Unexpected error", Text(result), StringComparison.Ordinal);
+        Assert.Equal(expected, Text(result));
         Assert.Empty(handler.RequestUris);
+    }
+
+    // 23:30 UTC on 14 March is already 15 March in Warsaw: the tool and the library agree on that date.
+    [Fact]
+    public async Task Count_TodayIsTheWarsawDate()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 3, 14, 23, 30, 0, TimeSpan.Zero));
+
+        var data = Data(await CallAsync(Counting(5), CountTool, new() { ["voivodeship"] = "14", ["from"] = "2026-03-15" }, clock: clock));
+        var future = await CallAsync(Counting(5), CountTool, new() { ["voivodeship"] = "14", ["from"] = "2026-03-16" }, clock: clock);
+
+        Assert.Equal("2026-03-15", data.GetProperty("query").GetProperty("to").GetString());
+        Assert.True(future.IsError);
+        Assert.Equal("from must not be in the future.", Text(future));
     }
 
     [Fact]
@@ -253,7 +271,9 @@ public sealed class CepikToolsTests : IAsyncDisposable
         var result = await CallAsync(handler, CountTool, args);
 
         Assert.True(result.IsError);
-        Assert.Equal("CEPiK does not know this value; check the exact spelling with list_vehicle_dictionary.", Text(result));
+        Assert.Equal(
+            "CEPiK does not know this value; check the exact spelling with list_vehicle_dictionary. CEPiK rejected the request: Parametr rodzaj-pojazdu ma nieprawidłową wartość ZZZ-NIE-ISTNIEJE",
+            Text(result));
     }
 
     [Fact]

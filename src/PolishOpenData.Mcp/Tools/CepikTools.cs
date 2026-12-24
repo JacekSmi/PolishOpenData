@@ -9,12 +9,13 @@ using System.Threading.Tasks;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using PolishOpenData.Cepik;
+using PolishOpenData.Internal;
 
 namespace PolishOpenData.Mcp;
 
 /// <summary>Vehicle registration statistics from the public CEPiK API. Always registered: no key exists.</summary>
 [McpServerToolType]
-internal sealed class CepikTools(ICepikClient client)
+internal sealed class CepikTools(ICepikClient client, TimeProvider time)
 {
     internal const string CountToolName = "count_vehicle_registrations";
     internal const string DictionaryToolName = "list_vehicle_dictionary";
@@ -49,8 +50,9 @@ internal sealed class CepikTools(ICepikClient client)
             return ToolResults.Error("Pass from (and optionally to) as dates as YYYY-MM-DD.");
         }
 
-        // The library's own clock. The order matters: AddYears on a far-future date would overflow.
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        // The library's "today" (the Warsaw date of the server's TimeProvider, which the client shares).
+        // The order matters: AddYears on a far-future date would overflow.
+        var today = WarsawTime.Today(time);
         var last = string.IsNullOrWhiteSpace(to) ? today : end;
         if (start > today)
         {
@@ -92,7 +94,9 @@ internal sealed class CepikTools(ICepikClient client)
         }
         catch (ArgumentException ex)
         {
-            return ToolResults.Error(ex.Message);
+            // the model passed a value, not a .NET parameter: drop " (Parameter 'Make')"
+            var suffix = ex.ParamName is null ? null : " (Parameter '" + ex.ParamName + "')";
+            return ToolResults.Error(suffix is not null && ex.Message.EndsWith(suffix, StringComparison.Ordinal) ? ex.Message[..^suffix.Length] : ex.Message);
         }
         catch (HttpRequestException ex) when (all)
         {

@@ -42,9 +42,9 @@ internal static class ToolErrors
         QuotaExceededException when toolName is CepikTools.CountToolName or CepikTools.DictionaryToolName =>
             "CEPiK limits parallel connections for all its users; try again in a minute.",
         HttpRequestException when toolName is CepikTools.CountToolName or CepikTools.DictionaryToolName => CepikNotAnswering,
-        // CEPiK's answer to an unknown make, fuel or vehicle type.
-        PolishOpenDataApiException { ErrorCode: "API-ERR-100012" } when toolName is CepikTools.CountToolName =>
-            "CEPiK does not know this value; check the exact spelling with " + CepikTools.DictionaryToolName + ".",
+        // CEPiK's answer to an unknown make, fuel or vehicle type; its reason names the parameter.
+        PolishOpenDataApiException { ErrorCode: "API-ERR-100012" } unknown when toolName is CepikTools.CountToolName =>
+            "CEPiK does not know this value; check the exact spelling with " + CepikTools.DictionaryToolName + ". " + RegonTools.Clean(unknown.Message),
         PolishOpenDataApiException { ErrorCode: "count-not-ready" } => "CEPiK is still counting this query; ask the same question again in a moment.",
         // GUS answers an unknown or revoked key with an empty login result. Never echo the key.
         RegonAuthenticationException => "GUS did not accept the key in " + McpServerSetup.RegonKeyVariable + ". Check it, or remove the variable to hide lookup_regon.",
