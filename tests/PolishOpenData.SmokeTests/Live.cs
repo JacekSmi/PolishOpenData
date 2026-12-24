@@ -37,6 +37,9 @@ namespace PolishOpenData.SmokeTests;
 /// <item><term>Sejm API requests (<c>SejmLiveTests</c>, no key; no limit is published)</term><description>8 / 0 / 0 = 8 (terms, a process search, process 318 with its ELI, print 401, a raw sort check; the votings index, a votings search, voting 67/1 with its club tally)</description></item>
 /// <item><term>CEIDG production requests (<c>CeidgLiveTests</c>, needs <c>POLISHOPENDATA_CEIDG_TOKEN</c>, owner-run, skipped otherwise)</term><description>1 / 0 / 0 = 1, or 2 with <c>POLISHOPENDATA_CEIDG_NIP</c> set (CEIDG allows 1,000 per 60 minutes)</description></item>
 /// </list>
+/// GUGiK (ULDK, UUG, RCN and the demo page that calls them) blocks cloud addresses, GitHub runners included since 2026-12-21:
+/// its tests skip on a block page or a timeout (<see cref="GugikAsync"/>), so the weekly run cannot see GUGiK changes. Run
+/// <c>GeoLiveTests</c>, <c>RcnLiveTests</c> and <c>DemoSiteLiveTests</c> locally before a release.
 /// Runtime: the 34 other network tests (9 of them GUGiK) take at most 2 min each and the published-package test 5 min; the offline test adds
 /// a few minutes when MF is fast and 15 min (then it skips) when MF is slow (it served 35 to 40 KB/s on 2026-10-13, 8 MB/s at night).
 /// The change feed asks for an earlier weekday only while the feeds it got were empty (a public holiday, or a feed not
@@ -129,6 +132,41 @@ internal static class Live
         if (exception is PolishOpenDataApiException { IsTransient: true } || (exception is TaskCanceledException && !testToken.IsCancellationRequested))
         {
             Assert.Skip("A transient failure or a timeout from the registry: " + exception.GetType().Name);
+        }
+    }
+
+    /// <summary>Why a GUGiK test skips: GUGiK blocks cloud addresses (GitHub runners since 2026-12-21, issue #30).</summary>
+    public const string GugikSkip = "GUGiK did not answer or blocked the request (it blocks cloud runners such as GitHub's; run the GUGiK tests locally before a release): ";
+
+    /// <summary>
+    /// Runs a GUGiK test (ULDK, UUG, RCN) and skips it when GUGiK blocks the request (a transient error, such as the HTML
+    /// block page) or does not answer (a timeout or a connection failure) while the test's own token is not cancelled.
+    /// Assertion failures and any other exception still fail the test.
+    /// </summary>
+    public static async Task GugikAsync(Func<Task> test)
+    {
+        ArgumentNullException.ThrowIfNull(test);
+        var token = TestContext.Current.CancellationToken;
+        try
+        {
+            await test().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested
+            && ex is PolishOpenDataApiException { IsTransient: true } or TaskCanceledException or HttpRequestException)
+        {
+            Assert.Skip(GugikSkip + ex.GetType().Name + ": " + ex.Message);
+        }
+    }
+
+    /// <summary>The MCP server reports an unanswered or blocked GUGiK request as an isError result (see ToolErrors): skip.</summary>
+    public static void SkipIfGugikUnavailable(CallToolResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var text = Text(result);
+        if (result.IsError == true && (text.StartsWith("The registry service is unavailable right now", StringComparison.Ordinal)
+            || text.StartsWith("The registry service blocked the request", StringComparison.Ordinal)))
+        {
+            Assert.Skip(GugikSkip + text);
         }
     }
 

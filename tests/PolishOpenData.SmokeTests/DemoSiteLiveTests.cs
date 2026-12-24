@@ -41,6 +41,7 @@ public sealed class DemoSiteLiveTests
 
         var output = TestContext.Current.TestOutputHelper;
         var requests = new ConcurrentQueue<string>();
+        var answered = new ConcurrentQueue<string>();   // GUGiK requests that got a response
         await using var browser = await Puppeteer.LaunchAsync(new LaunchOptions
         {
             ExecutablePath = chrome,
@@ -53,6 +54,7 @@ public sealed class DemoSiteLiveTests
         page.Request += (_, e) => requests.Enqueue(e.Request.Url);
         page.Response += (_, e) =>
         {
+            answered.Enqueue(e.Response.Url);
             if ((int)e.Response.Status >= 400)
             {
                 output?.WriteLine("[http " + (int)e.Response.Status + "] " + e.Response.Url);
@@ -60,6 +62,8 @@ public sealed class DemoSiteLiveTests
         };
 
         int Count(string prefix) => requests.Count(r => r.Contains(prefix, StringComparison.Ordinal));
+        int Answered(string prefix) => answered.Count(r => r.Contains(prefix, StringComparison.Ordinal));
+        bool GugikSilent() => new[] { UugPrefix, UldkPrefix, RcnPrefix }.Any(p => Count(p) > Answered(p));
 
         async Task<string> State()
         {
@@ -76,12 +80,18 @@ public sealed class DemoSiteLiveTests
             }
             catch (WaitTaskTimeoutException)
             {
+                if (GugikSilent())
+                {
+                    Assert.Skip(Live.GugikSkip + "a UUG, ULDK or RCN request from the page got no response. " + await State());
+                }
+
                 Assert.Fail("Timed out after " + seconds + " s waiting for " + what + ". " + await State());
             }
         }
 
         var clock = Stopwatch.StartNew();
-        await page.GoToAsync(url);
+        // not the load event: it waits for every orthophoto tile, and GUGiK may not serve them (issue #30)
+        await page.GoToAsync(url, waitUntil: [WaitUntilNavigation.DOMContentLoaded]);
         await WaitFor("#search to be enabled", "() => { const s = document.querySelector('#search'); return !!s && !s.disabled; }", 60);
         output?.WriteLine("Time to ready: " + clock.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture) + " ms");
 
