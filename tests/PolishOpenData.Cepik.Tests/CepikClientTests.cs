@@ -3,13 +3,14 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
+using PolishOpenData.Internal;
 using PolishOpenData.Tests.Shared;
 
 namespace PolishOpenData.Cepik.Tests;
 
 public class CepikClientTests
 {
-    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.Today);
+    private static readonly DateOnly Today = WarsawTime.Today(TimeProvider.System);
 
     private static readonly CepikVehicleQuery Query = new(CepikVoivodeship.Opolskie, new DateOnly(2026, 11, 1))
     {
@@ -163,6 +164,20 @@ public class CepikClientTests
         var page = await client.GetVehiclesAsync(Recent, limit: 3, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Null(page.Count);
+    }
+
+    // On a later page CEPiK's "has more" estimate is page * limit + 1.
+    [Theory]
+    [InlineData(31, null)]
+    [InlineData(11, null)]
+    [InlineData(1161, 1161L)]
+    public async Task GetVehicles_LaterPagePlaceholderCount_IsNull(long count, long? expected)
+    {
+        var (client, _) = Create(_ => StubHttpMessageHandler.Json(HttpStatusCode.OK, "{\"data\":[],\"meta\":{\"count\":" + count + "}}"));
+
+        var page = await client.GetVehiclesAsync(Recent, page: 3, limit: 10, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, page.Count);
     }
 
     [Theory]

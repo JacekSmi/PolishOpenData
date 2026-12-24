@@ -44,7 +44,7 @@ public enum CepikDictionary
 /// <param name="From">First day of the period.</param>
 public sealed record CepikVehicleQuery(CepikVoivodeship Voivodeship, DateOnly From)
 {
-    /// <summary>Last day of the period, or null for today.</summary>
+    /// <summary>Last day of the period, or null for today (in Warsaw).</summary>
     public DateOnly? To { get; init; }
 
     /// <summary>Which date the period applies to. Default first registration.</summary>

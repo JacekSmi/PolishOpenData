@@ -4,7 +4,8 @@ using System.Globalization;
 
 namespace PolishOpenData.Cepik;
 
-// CEPiK records are often incomplete: a missing or unreadable field is null, never an exception.
+// CEPiK records are often incomplete: a missing field, or a text field that does not parse, is null. A JSON value of the
+// wrong type throws while deserialising, and the client reports the whole answer as unreadable.
 internal static class CepikMapper
 {
     public static CepikPage<CepikVehicle> ToPage(VehicleListWire w, int page, int limit, long? count)

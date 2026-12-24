@@ -12,13 +12,15 @@ namespace PolishOpenData.Cepik;
 /// <summary>
 /// Sends every CEPiK request: one at a time per process (the gate is held for the whole call, retries included), each
 /// attempt with its own timeout and <c>Connection: close</c>, retrying on a fresh balancer choice after a timeout, a
-/// 502/503/504, a connection failure or the spurious 404 <c>API-ERR-100005</c>, and on the same node after a 429.
+/// 502/503/504, a connection failure or the spurious 404 <c>API-ERR-100005</c> (at most <c>MaxAttempts</c> of those), and on
+/// the same node after a 429 (until the operation deadline, with a growing wait).
 /// </summary>
 internal sealed class CepikTransport(HttpClient http, CepikClientOptions options, CepikClientState state)
 {
     private const string Service = "CEPiK";
     private const string NotAnswering = "CEPiK is not answering; try again later.";
     private const string SpuriousNotFound = "API-ERR-100005";
+    private static readonly TimeSpan MaxQuotaDelay = TimeSpan.FromSeconds(8);
 
     /// <summary>
     /// Returns the body of a 2xx response. The caller's token surfaces as <see cref="OperationCanceledException"/>; the
@@ -32,7 +34,7 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
             await state.Gate.WaitAsync(outer.Token).ConfigureAwait(false);
             try
             {
-                return await SendWithRetriesAsync(relativeUrl, outer.Token).ConfigureAwait(false);
+                return await SendWithRetriesAsync(relativeUrl, callerToken, outer.Token).ConfigureAwait(false);
             }
             finally
             {
@@ -45,33 +47,58 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
         }
     }
 
-    private async Task<byte[]> SendWithRetriesAsync(string relativeUrl, CancellationToken outerToken)
+    /// <summary>The wait after a 429: <c>RetryDelay</c>, doubled after each further 429 of the streak, at most 8 s.</summary>
+    internal static TimeSpan QuotaDelay(TimeSpan? previous, TimeSpan retryDelay)
     {
-        var delay = options.RetryDelay;
-        var quotaAnswers = 0;
-        for (var attempt = 1; ; attempt++)
+        var next = previous is { } p ? p + p : retryDelay;   // TimeSpan * int is not in netstandard2.0
+        return next < MaxQuotaDelay ? next : MaxQuotaDelay;
+    }
+
+    private async Task<byte[]> SendWithRetriesAsync(string relativeUrl, CancellationToken callerToken, CancellationToken outerToken)
+    {
+        var failures = 0;
+        TimeSpan? quotaDelay = null;
+        QuotaExceededException? quota = null;   // the last answer, while it was a 429
+        try
         {
-            var (body, cause) = await AttemptAsync(relativeUrl, outerToken).ConfigureAwait(false);
-            if (cause is null)
+            while (true)
             {
-                return body!;
+                var (body, cause) = await AttemptAsync(relativeUrl, outerToken).ConfigureAwait(false);
+                if (cause is null)
+                {
+                    return body!;
+                }
+
+                // set first, so that a deadline that fires right after a 429 reports the 429
+                quota = cause as QuotaExceededException;
+
+                // a cancelled socket can surface as HttpRequestException (as on .NET Framework): the caller or the deadline still wins
+                outerToken.ThrowIfCancellationRequested();
+
+                TimeSpan delay;
+                if (quota is not null)
+                {
+                    // 429 streaks last tens of seconds (28 s seen live): they do not use up MaxAttempts, the deadline ends them
+                    quotaDelay = QuotaDelay(quotaDelay, options.RetryDelay);
+                    delay = quotaDelay.Value;
+                }
+                else
+                {
+                    quotaDelay = null;
+                    if (++failures >= options.MaxAttempts)
+                    {
+                        throw new HttpRequestException(NotAnswering, cause);
+                    }
+
+                    delay = options.RetryDelay;
+                }
+
+                await Task.Delay(delay, outerToken).ConfigureAwait(false);
             }
-
-            // a cancelled socket can surface as HttpRequestException (as on .NET Framework): the caller or the deadline still wins
-            outerToken.ThrowIfCancellationRequested();
-
-            if (attempt >= options.MaxAttempts)
-            {
-                throw cause is QuotaExceededException ? cause : new HttpRequestException(NotAnswering, cause);
-            }
-
-            // RetryDelay, doubled after each 429 beyond the first (TimeSpan * int is not in netstandard2.0)
-            if (cause is QuotaExceededException && quotaAnswers++ > 0)
-            {
-                delay += delay;
-            }
-
-            await Task.Delay(delay, outerToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (quota is not null && !callerToken.IsCancellationRequested && outerToken.IsCancellationRequested)
+        {
+            throw quota;
         }
     }
 

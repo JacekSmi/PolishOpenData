@@ -47,6 +47,27 @@ public class CepikClientOptionsTests
         }
     }
 
+    // CancellationTokenSource and Task.Delay take at most int.MaxValue milliseconds.
+    [Fact]
+    public void Validate_RejectsTimeoutsAndDelaysAboveIntMaxValueMilliseconds()
+    {
+        foreach (var bad in new[] { TimeSpan.MaxValue, TimeSpan.FromMilliseconds(int.MaxValue + 1.0) })
+        {
+            Rejects(new CepikClientOptions { AttemptTimeout = bad });
+            Rejects(new CepikClientOptions { OperationTimeout = bad });
+            Rejects(new CepikClientOptions { NationalOperationTimeout = bad });
+            Rejects(new CepikClientOptions { RetryDelay = bad });
+            Rejects(new CepikClientOptions { CountRetryDelay = bad });
+        }
+    }
+
+    [Fact]
+    public void Validate_AcceptsIntMaxValueMilliseconds()
+    {
+        var max = TimeSpan.FromMilliseconds(int.MaxValue);
+        new CepikClientOptions { AttemptTimeout = max, OperationTimeout = max, NationalOperationTimeout = max, RetryDelay = max, CountRetryDelay = max }.Validate();
+    }
+
     [Theory]
     [InlineData(0, 6)]
     [InlineData(6, 6)]

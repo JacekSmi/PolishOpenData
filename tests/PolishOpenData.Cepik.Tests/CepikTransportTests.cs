@@ -152,16 +152,119 @@ public class CepikTransportTests
         Assert.Equal(NodeCookie, handler.Requests[1].Cookie);
     }
 
+    // 429s do not use up MaxAttempts (3 here): only the operation deadline ends a streak.
     [Fact]
-    public async Task TooManyRequests_Always_ThrowsQuotaExceeded()
+    public async Task TooManyRequests_Always_ThrowsQuotaExceededAtTheDeadline()
     {
-        var (transport, handler, _) = Create((_, _) => Status(429, "cepik/error-429.json"));
+        using var deadline = new CancellationTokenSource();
+        var (transport, handler, _) = Create((n, _) =>
+        {
+            if (n == 5)
+            {
+                deadline.Cancel();
+            }
 
-        var ex = await Assert.ThrowsAsync<QuotaExceededException>(() => transport.GetAsync(Url, CancellationToken.None, CancellationToken.None));
+            return Status(429, "cepik/error-429.json");
+        });
 
-        Assert.Equal(3, handler.Requests.Count);
+        var ex = await Assert.ThrowsAsync<QuotaExceededException>(() => transport.GetAsync(Url, CancellationToken.None, deadline.Token));
+
+        Assert.Equal(5, handler.Requests.Count);
         Assert.Equal((HttpStatusCode)429, ex.StatusCode);
         Assert.Contains("parallel connections", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TooManyRequests_LongStreakThenSuccess_Succeeds()
+    {
+        var (transport, handler, _) = Create((n, _) => n <= 6 ? Status(429, "cepik/error-429.json") : Ok(), configure: o => o.MaxAttempts = 4);
+
+        await transport.GetAsync(Url, CancellationToken.None, CancellationToken.None);
+
+        Assert.Equal(7, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task TooManyRequests_ThenHang_DeadlineExpires_ThrowsQuotaExceeded()
+    {
+        using var deadline = new CancellationTokenSource();
+        var secondArrived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (transport, handler, _) = Create((n, ct) =>
+        {
+            if (n == 1)
+            {
+                return Status(429, "cepik/error-429.json");
+            }
+
+            secondArrived.TrySetResult(true);
+            return Hang(ct);
+        });
+
+        var call = transport.GetAsync(Url, CancellationToken.None, deadline.Token);
+        await secondArrived.Task;
+        deadline.Cancel();
+
+        await Assert.ThrowsAsync<QuotaExceededException>(() => call);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task TooManyRequests_Then504_DeadlineExpires_ThrowsNotAnswering()
+    {
+        using var deadline = new CancellationTokenSource();
+        var thirdArrived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (transport, handler, _) = Create((n, ct) =>
+        {
+            switch (n)
+            {
+                case 1:
+                    return Status(429, "cepik/error-429.json");
+                case 2:
+                    return Status(504, "cepik/error-504.json");
+                default:
+                    thirdArrived.TrySetResult(true);
+                    return Hang(ct);
+            }
+        });
+
+        var call = transport.GetAsync(Url, CancellationToken.None, deadline.Token);
+        await thirdArrived.Task;
+        deadline.Cancel();
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => call);
+        Assert.Contains("CEPiK is not answering", ex.Message, StringComparison.Ordinal);
+        Assert.IsType<TimeoutException>(ex.InnerException);
+        Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task TooManyRequests_CallerCancelsDuringTheWait_ThrowsOperationCanceled()
+    {
+        using var caller = new CancellationTokenSource();
+        using var deadline = new CancellationTokenSource();
+        var (transport, handler, _) = Create(
+            (_, _) =>
+            {
+                caller.Cancel();
+                deadline.Cancel();   // both fire: the caller still wins
+                return Status(429, "cepik/error-429.json");
+            },
+            configure: o => o.RetryDelay = TimeSpan.FromSeconds(30));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.GetAsync(Url, caller.Token, deadline.Token));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task TooManyRequests_NonQuotaFailures_StillUseMaxAttempts()
+    {
+        // 429s in between do not reset or consume the three attempts of the 504s
+        var (transport, handler, _) = Create((n, _) => n % 2 == 1 ? Status(429, "cepik/error-429.json") : Status(504, "cepik/error-504.json"));
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => transport.GetAsync(Url, CancellationToken.None, CancellationToken.None));
+
+        Assert.Contains("CEPiK is not answering", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(6, handler.Requests.Count);
     }
 
     [Fact]
@@ -341,19 +444,31 @@ public class CepikTransportTests
     public async Task TooManyRequests_DoublesTheDelay()
     {
         var (transport, handler, _) = Create(
-            (_, _) => Status(429, "cepik/error-429.json"),
+            (n, _) => n <= 3 ? Status(429, "cepik/error-429.json") : Ok(),
             configure: o =>
             {
                 o.RetryDelay = TimeSpan.FromMilliseconds(50);
-                o.MaxAttempts = 4;
+                o.MaxAttempts = 1;
             });
         var clock = Stopwatch.StartNew();
 
-        await Assert.ThrowsAsync<QuotaExceededException>(() => transport.GetAsync(Url, CancellationToken.None, CancellationToken.None));
+        await transport.GetAsync(Url, CancellationToken.None, CancellationToken.None);
 
         // 50 + 100 + 200 = 350 ms with doubling, 150 ms without; the bound leaves room for timer granularity
         Assert.True(clock.ElapsedMilliseconds >= 300, clock.ElapsedMilliseconds + " ms");
         Assert.Equal(4, handler.Requests.Count);
+    }
+
+    [Fact]
+    public void QuotaDelay_DoublesPerConsecutive429_CappedAt8Seconds()
+    {
+        var second = TimeSpan.FromSeconds(1);
+        Assert.Equal(second, CepikTransport.QuotaDelay(null, second));
+        Assert.Equal(TimeSpan.FromSeconds(2), CepikTransport.QuotaDelay(second, second));
+        Assert.Equal(TimeSpan.FromSeconds(8), CepikTransport.QuotaDelay(TimeSpan.FromSeconds(4), second));
+        Assert.Equal(TimeSpan.FromSeconds(8), CepikTransport.QuotaDelay(TimeSpan.FromSeconds(8), second));
+        Assert.Equal(TimeSpan.FromSeconds(8), CepikTransport.QuotaDelay(null, TimeSpan.FromMinutes(1)));
+        Assert.Equal(TimeSpan.Zero, CepikTransport.QuotaDelay(TimeSpan.Zero, TimeSpan.Zero));
     }
 
     [Theory]

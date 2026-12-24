@@ -13,7 +13,7 @@ namespace PolishOpenData.Cepik;
 /// <remarks>
 /// Every method throws <see cref="System.ArgumentException"/> (or its subclass
 /// <see cref="System.ArgumentOutOfRangeException"/>) before any request when an argument is invalid,
-/// <see cref="QuotaExceededException"/> when CEPiK keeps answering HTTP 429,
+/// <see cref="QuotaExceededException"/> when CEPiK keeps answering HTTP 429 until the operation deadline,
 /// <see cref="System.Net.Http.HttpRequestException"/> when it does not answer in time,
 /// <see cref="PolishOpenDataApiException"/> when it rejects the request or its answer cannot be read, and
 /// <see cref="System.OperationCanceledException"/> when the caller cancels.

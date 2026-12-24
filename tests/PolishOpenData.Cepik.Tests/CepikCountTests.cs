@@ -5,13 +5,15 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Time.Testing;
+using PolishOpenData.Internal;
 using PolishOpenData.Tests.Shared;
 
 namespace PolishOpenData.Cepik.Tests;
 
 public class CepikCountTests
 {
-    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.Today);
+    private static readonly DateOnly Today = WarsawTime.Today(TimeProvider.System);
     private static readonly CepikVehicleQuery Query = new(CepikVoivodeship.Opolskie, Today.AddDays(-30));
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan Long = TimeSpan.FromSeconds(30);
@@ -56,6 +58,24 @@ public class CepikCountTests
     }
 
     [Fact]
+    public async Task Today_IsTheWarsawDate()
+    {
+        // 23:30 UTC on 14 March is already 15 March in Warsaw (UTC+1)
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 3, 14, 23, 30, 0, TimeSpan.Zero));
+        var handler = new StubHttpMessageHandler(_ => CountResponse(5));
+        var client = new CepikClient(new HttpClient(handler), Fast(), clock);
+        var march15 = new DateOnly(2026, 3, 15);
+
+        var count = await client.CountVehiclesAsync(new CepikVehicleQuery(CepikVoivodeship.Opolskie, march15), Token);
+
+        Assert.Equal(march15, count.To);
+        var future = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => client.CountVehiclesAsync(new CepikVehicleQuery(CepikVoivodeship.Opolskie, march15.AddDays(1)), Token));
+        Assert.Equal("From", future.ParamName);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
     public async Task Count_PlaceholderEveryAsk_ThrowsCountNotReady()
     {
         var options = Fast();
@@ -73,6 +93,7 @@ public class CepikCountTests
     [InlineData("{}")]
     [InlineData("{\"data\":[]}")]
     [InlineData("{\"meta\":{\"count\":5}}")]
+    [InlineData("{\"data\":[],\"meta\":{\"count\":-1}}")]
     public async Task Count_BodyWithoutDataOrCount_ThrowsUnreadable(string body)
     {
         var handler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json(HttpStatusCode.OK, body));
@@ -84,10 +105,13 @@ public class CepikCountTests
         Assert.Equal(body, exception.ResponseSnippet);
     }
 
-    [Fact]
-    public async Task Dictionary_BodyWithoutData_ThrowsUnreadable()
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"data\":{}}")]
+    [InlineData("{\"data\":{\"attributes\":{}}}")]
+    public async Task Dictionary_BodyWithoutEntries_ThrowsUnreadable(string body)
     {
-        var (client, _) = Create(_ => StubHttpMessageHandler.Json(HttpStatusCode.OK, "{}"));
+        var (client, _) = Create(_ => StubHttpMessageHandler.Json(HttpStatusCode.OK, body));
 
         await Assert.ThrowsAsync<PolishOpenDataApiException>(() => client.GetDictionaryAsync(CepikDictionary.Fuels, Token));
     }
