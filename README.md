@@ -423,6 +423,8 @@ claude mcp add --transport stdio --scope user polish-open-data -- dotnet dnx Pol
 
 **Optional: the CEIDG tool.** `lookup_ceidg` appears only when the server finds your own CEIDG API token in the environment variable `POLISHOPENDATA_CEIDG_TOKEN`; without it the server has no CEIDG tool and sends nothing to CEIDG. Apply for the token on biznes.gov.pl (e-service 00_9999_00, Profil Zaufany login); it is personal, stays on your machine and is sent only to CEIDG. Set it in the same `env` block as in the REGON example above.
 
+Claude Code (`claude mcp add --env`) and VS Code (`env` in `.vscode/mcp.json`) take the same variable.
+
 **Statistics tools (no key).** `find_statistical_unit`, `search_statistics` and `get_statistics` read GUS Bank Danych Lokalnych. They work without a key under GUS's anonymous limits (5 per second, 100 per 15 minutes); a free personal key from the BDL registration, set in `POLISHOPENDATA_BDL_CLIENT_ID`, raises them (a wrong key is not rejected, you silently get the anonymous limits). The data is CC BY 4.0.
 
 **Legal-act tools (no key).** `search_legal_acts`, `get_legal_act` and `get_legal_article` read the Sejm ELI API. Read `isCurrent` and `warning` on every article: the API serves the text of acts as HTML only up to 2024, so for the Kodeks cywilny the tool quotes the 2024 consolidated text and says that a newer one (PDF-only) exists and which amendments came after it. A repealed act is never reported as current. Acts are public law; cite "Sejm RP, ELI API".
@@ -430,8 +432,6 @@ claude mcp add --transport stdio --scope user polish-open-data -- dotnet dnx Pol
 **Parliament tools (no key).** `search_sejm_processes`, `get_sejm_process`, `search_sejm_votings`, `get_sejm_voting` and `get_sejm_body` read the Sejm API. Votes come per club; a deputy's own vote and the names of club or committee members appear only with `includeMpVotes` or `includeMembers`, one voting or body per call, and the answer says they are personal data. A process the Sejm passed is not necessarily a law: `get_sejm_process` gives the ELI id of the resulting act (for `get_legal_act`) only when there is one. A voting's pass or fail is an inference (yes against the required majority), not a field the API has. The API cannot sort, so the tools use extra requests for newest-first lists. Cite the source: Sejm RP, API Sejmu.
 
 **Vehicle tools (no key).** `count_vehicle_registrations` and `list_vehicle_dictionary` read CEPiK. The count takes a voivodeship (code, name or `all`) and a period of at most 2 years, optionally filtered by make, fuel and vehicle type. Counts vehicles registered today (unless onlyRegistered is false) in the voivodeship where they are registered now, by the date of their first registration in Poland (or the last one, with dateType last). CEPiK can be slow or briefly unavailable, and `all` makes at least 17 requests and can take a few minutes. CEPiK rejects an unknown make, fuel or vehicle type: check the spelling with `list_vehicle_dictionary`. Cite "Source: Ministerstwo Cyfryzacji, Centralna Ewidencja Pojazdów i Kierowców (api.cepik.gov.pl)"; the licence label is unclear (see [Vehicle registrations](#vehicle-registrations-cepik)).
-
-Claude Code (`claude mcp add --env`) and VS Code (`env` in `.vscode/mcp.json`) take the same variable.
 
 | Tool | What it answers |
 |---|---|

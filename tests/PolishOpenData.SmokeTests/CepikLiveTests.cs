@@ -8,8 +8,9 @@ using PolishOpenData.Cepik;
 namespace PolishOpenData.SmokeTests;
 
 /// <summary>
-/// The CEPiK client against the live API (gated by <see cref="Live"/>; anonymous, no key). Five queries, about 4 to 8 requests:
-/// every count uses the same week, and CEPiK may answer a first count with a placeholder that has to be asked again.
+/// The CEPiK client against the live API (gated by <see cref="Live"/>; anonymous, no key). Six queries (the dictionary and five
+/// counts), 6 to about 11 requests, more on retries: every count uses the same week, and CEPiK may answer a first count with a
+/// placeholder that has to be asked again.
 /// </summary>
 public sealed class CepikLiveTests
 {
@@ -32,6 +33,10 @@ public sealed class CepikLiveTests
     [Fact(Timeout = Live.TestTimeout)]
     public async Task Opolskie_PassengerCarCount_IsPositive() => await RunAsync(async (cepik, ct) =>
         Assert.True((await cepik.CountVehiclesAsync(LastFullWeek() with { VehicleType = "SAMOCHÓD OSOBOWY" }, ct)).Count > 0), TestContext.Current.CancellationToken);
+
+    [Fact(Timeout = Live.TestTimeout)]
+    public async Task NotDetermined_LastFullWeek_CountIsNotNegative() => await RunAsync(async (cepik, ct) =>
+        Assert.True((await cepik.CountVehiclesAsync(LastFullWeek() with { Voivodeship = CepikVoivodeship.Unknown }, ct)).Count >= 0), TestContext.Current.CancellationToken);
 
     // Monday to Sunday of the week before this one.
     private static CepikVehicleQuery LastFullWeek()

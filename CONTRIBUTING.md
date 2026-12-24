@@ -45,7 +45,7 @@ One run costs, per IP address:
 | GUS BIR test environment requests (published test key, no secret) | 6 | 0 | 0 | **6** |
 | GUS BIR production requests (needs `POLISHOPENDATA_REGON_KEY`, owner-run, skipped otherwise) | 4 | 4 | 0 | **8** |
 | GUS BDL requests (`BdlLiveTests`, anonymous, no key) | 3 | 0 | 0 | **3** |
-| CEPiK requests (`CepikLiveTests`, anonymous, no key) | 4-8 | 0 | 0 | **4-8** |
+| CEPiK requests (`CepikLiveTests`, anonymous, no key) | 6-11 | 0 | 0 | **6-11** (the voivodeship dictionary and five counts of one week, each count 1-2 requests; retries add more) |
 | Sejm ELI requests (`EliLiveTests`, no key) | 8 | 0 | 0 | **8** |
 | Sejm API requests (`SejmLiveTests`, no key) | 8 | 0 | 0 | **8** |
 | CEIDG production requests (needs `POLISHOPENDATA_CEIDG_TOKEN`, owner-run, skipped otherwise; a second one with `POLISHOPENDATA_CEIDG_NIP`) | 1 (2) | 0 | 0 | **1** (**2**) |
