@@ -116,6 +116,17 @@ public class CepikTransportTests
     }
 
     [Fact]
+    public async Task ConnectionFailure_ThenSuccess_DropsCookie()
+    {
+        var (transport, handler, _) = Create((n, _) => n == 1 ? Task.FromException<HttpResponseMessage>(new HttpRequestException("reset")) : Ok(), cookie: NodeCookie);
+
+        await transport.GetAsync(Url, CancellationToken.None, CancellationToken.None);
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Null(handler.Requests[1].Cookie);
+    }
+
+    [Fact]
     public async Task TooManyRequests_KeepsCookieAndRetries()
     {
         var (transport, handler, _) = Create((n, _) => n == 1 ? Status(429, "cepik/error-429.json") : Ok(), cookie: NodeCookie);
@@ -277,6 +288,25 @@ public class CepikTransportTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
         Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task CallerCancellation_OnTheLastAttempt_IsNotWrapped()
+    {
+        // a cancelled socket may surface as HttpRequestException, not as OperationCanceledException
+        using var caller = new CancellationTokenSource();
+        var (transport, handler, _) = Create((n, _) =>
+        {
+            if (n == 3)
+            {
+                caller.Cancel();
+            }
+
+            return Task.FromException<HttpResponseMessage>(new HttpRequestException("reset"));
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.GetAsync(Url, caller.Token, CancellationToken.None));
+        Assert.Equal(3, handler.Requests.Count);
     }
 
     [Fact]

@@ -57,6 +57,9 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
                 return body!;
             }
 
+            // a cancelled socket can surface as HttpRequestException (as on .NET Framework): the caller or the deadline still wins
+            outerToken.ThrowIfCancellationRequested();
+
             if (attempt >= options.MaxAttempts)
             {
                 throw cause is QuotaExceededException ? cause : new HttpRequestException(NotAnswering, cause);
@@ -98,7 +101,7 @@ internal sealed class CepikTransport(HttpClient http, CepikClientOptions options
         using (response)
         {
             var status = (int)response.StatusCode;
-            if (status < 500)
+            if (response.IsSuccessStatusCode || status is 400 or 404 or 429)
             {
                 KeepNodeCookie(response);   // the application itself answered: stay on this node
             }
