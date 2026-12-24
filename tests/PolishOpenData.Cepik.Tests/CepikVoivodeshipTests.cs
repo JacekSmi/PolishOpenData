@@ -27,8 +27,11 @@ public class CepikVoivodeshipTests
     public void TryParse_RejectsUnknown(string? text) => Assert.False(CepikVoivodeships.TryParse(text, out _));
 
     [Fact]
-    public void TryParse_RejectsBrokenUnicodeWithoutThrowing() =>
+    public void TryParse_RejectsBrokenUnicodeWithoutThrowing()
+        {
         Assert.False(CepikVoivodeships.TryParse(new string((char)0xD800, 1), out _));
+        Assert.False(CepikVoivodeships.TryParse(new string((char)0xFFFE, 1), out _));
+    }
 
     [Fact]
     public void TryParse_RoundTripsEveryCodeAndName()

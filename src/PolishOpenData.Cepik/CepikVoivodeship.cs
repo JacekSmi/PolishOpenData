@@ -126,14 +126,23 @@ public static class CepikVoivodeships
     {
         v = CepikVoivodeship.Unknown;
 
-        // Surrogates: no name has them, and Normalize throws on an unpaired one.
-        if (text is null || text.Any(char.IsSurrogate))
+        if (text is null)
         {
             return false;
         }
 
         const string Prefix = "WOJEWODZTWO ";
-        var key = Fold(text);
+        string key;
+        try
+        {
+            key = Fold(text);
+        }
+        catch (ArgumentException)
+        {
+            // Normalize throws on invalid code points (unpaired surrogate, U+FFFE).
+            return false;
+        }
+
         if (key.StartsWith(Prefix, StringComparison.Ordinal))
         {
             key = key.Substring(Prefix.Length).Trim();
