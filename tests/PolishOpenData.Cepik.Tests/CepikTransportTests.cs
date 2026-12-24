@@ -242,16 +242,21 @@ public class CepikTransportTests
     {
         using var caller = new CancellationTokenSource();
         using var deadline = new CancellationTokenSource();
+        var answered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (transport, handler, _) = Create(
             (_, _) =>
             {
-                caller.Cancel();
-                deadline.Cancel();   // both fire: the caller still wins
+                answered.TrySetResult(true);
                 return Status(429, "cepik/error-429.json");
             },
             configure: o => o.RetryDelay = TimeSpan.FromSeconds(30));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.GetAsync(Url, caller.Token, deadline.Token));
+        var call = transport.GetAsync(Url, caller.Token, deadline.Token);
+        await answered.Task;
+        caller.Cancel();
+        deadline.Cancel();   // both fire: the caller still wins
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
         Assert.Single(handler.Requests);
     }
 

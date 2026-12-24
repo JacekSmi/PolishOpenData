@@ -18,7 +18,8 @@ public sealed class CepikClientOptions
 
     /// <summary>
     /// Attempts per request after timeouts, 502/503/504 answers and connection failures, 1 to 5. Default 4. HTTP 429 answers
-    /// do not count: they are retried until <see cref="OperationTimeout"/> ends the operation.
+    /// do not count: they are retried until <see cref="OperationTimeout"/> (<see cref="NationalOperationTimeout"/> for a
+    /// national count) ends the operation.
     /// </summary>
     public int MaxAttempts { get; set; } = 4;
 

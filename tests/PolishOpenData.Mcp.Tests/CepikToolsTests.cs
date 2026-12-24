@@ -162,7 +162,7 @@ public sealed class CepikToolsTests : IAsyncDisposable
     public async Task TooManyRequests_ExplainsTheSharedLimit(string tool)
     {
         var handler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.FromFixture(HttpStatusCode.TooManyRequests, "cepik/error-429.json"));
-        var options = new CepikClientOptions { RetryDelay = TimeSpan.FromMilliseconds(10), OperationTimeout = TimeSpan.FromMilliseconds(500) };
+        var options = new CepikClientOptions { RetryDelay = TimeSpan.FromMilliseconds(10), OperationTimeout = TimeSpan.FromSeconds(1) };
 
         // a 429 streak ends only at the operation deadline, however many attempts it took
         var result = await CallAsync(handler, tool, tool == CountTool ? Query() : new() { ["dictionary"] = "fuels" }, options: options);
