@@ -35,6 +35,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\PolishOpenData.Bdl\PolishOpenData.Bdl.csproj" />
+    <ProjectReference Include="..\PolishOpenData.Cepik\PolishOpenData.Cepik.csproj" />
     <ProjectReference Include="..\PolishOpenData.Eli\PolishOpenData.Eli.csproj" />
     <ProjectReference Include="..\PolishOpenData.Sejm\PolishOpenData.Sejm.csproj" />
     <ProjectReference Include="..\PolishOpenData.Ceidg\PolishOpenData.Ceidg.csproj" />

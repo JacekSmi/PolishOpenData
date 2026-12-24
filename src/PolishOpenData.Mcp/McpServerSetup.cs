@@ -12,6 +12,7 @@ using PolishOpenData.BialaLista;
 using PolishOpenData.BialaLista.Offline;
 using PolishOpenData.Bdl;
 using PolishOpenData.Bir;
+using PolishOpenData.Cepik;
 using PolishOpenData.Eli;
 using PolishOpenData.Sejm;
 using PolishOpenData.Ceidg;
@@ -116,6 +117,10 @@ internal static class McpServerSetup
         sejm.AddStandardResilienceHandler(o => o.Retry.ShouldHandle = static _ => ValueTask.FromResult(false));
         configureHttp?.Invoke(sejm);
 
+        // Always on: CEPiK has no key. No resilience handler: the client has its own retries, timeouts and request queue.
+        var cepik = services.AddCepikClient();
+        configureHttp?.Invoke(cepik);
+
         configureHttp?.Invoke(krs);
         configureHttp?.Invoke(vat);
         configureHttp?.Invoke(offline);
@@ -166,6 +171,7 @@ internal static class McpServerSetup
             .WithTools<BdlTools>(json)
             .WithTools<EliTools>(json)
             .WithTools<SejmTools>(json)
+            .WithTools<CepikTools>(json)
             .WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellationToken) =>
             {
                 try
