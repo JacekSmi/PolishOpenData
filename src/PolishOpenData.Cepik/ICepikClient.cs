@@ -7,7 +7,8 @@ namespace PolishOpenData.Cepik;
 /// <summary>
 /// Client of the public CEPiK vehicle API. A query covers one voivodeship and a period of at most 2 years
 /// (<see cref="CepikVehicleQuery.To"/> no later than <c>From.AddYears(2)</c>). CEPiK limits parallel connections for all its
-/// users, so requests are sent one at a time, and it can be slow or not answer at all.
+/// users, so each client sends one request at a time (clients registered with <c>AddCepikClient</c> share one queue), and it
+/// can be slow or not answer at all.
 /// </summary>
 /// <remarks>
 /// Every method throws <see cref="System.ArgumentException"/> (or its subclass
