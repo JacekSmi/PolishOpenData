@@ -27,6 +27,8 @@ namespace PolishOpenData.Mcp;
 [JsonSerializable(typeof(SejmVotingSearchResult))]
 [JsonSerializable(typeof(SejmVotingResult))]
 [JsonSerializable(typeof(SejmBodyResult))]
+[JsonSerializable(typeof(CepikCountResult))]
+[JsonSerializable(typeof(CepikDictionaryResult))]
 [JsonSerializable(typeof(bool?))]
 [JsonSerializable(typeof(PropertyPricesResult))]
 internal sealed partial class McpJsonContext : JsonSerializerContext;

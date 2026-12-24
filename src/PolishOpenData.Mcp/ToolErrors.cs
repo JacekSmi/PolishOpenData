@@ -31,11 +31,21 @@ internal static class ToolErrors
     private const string VotingTool = "get_sejm_voting";
     private const string BodyTool = "get_sejm_body";
 
+    internal const string CepikNotAnswering = "CEPiK is not answering right now (its API is known to be unstable); try again in a minute.";
+
     /// <param name="exception">The failure.</param>
     /// <param name="toolName">The tool that failed, when known: some errors only have a specific meaning for one tool.</param>
     public static string? Describe(Exception exception, string? toolName = null) => exception switch
     {
         OperationCanceledException => null,
+        // CEPiK: these come first, the generic cases below would name the wrong registry or remedy.
+        QuotaExceededException when toolName is CepikTools.CountToolName or CepikTools.DictionaryToolName =>
+            "CEPiK limits parallel connections for all its users; try again in a minute.",
+        HttpRequestException when toolName is CepikTools.CountToolName or CepikTools.DictionaryToolName => CepikNotAnswering,
+        // CEPiK's answer to an unknown make, fuel or vehicle type; its reason names the parameter.
+        PolishOpenDataApiException { ErrorCode: "API-ERR-100012" } unknown when toolName is CepikTools.CountToolName =>
+            "CEPiK does not know this value; check the exact spelling with " + CepikTools.DictionaryToolName + ". " + RegonTools.Clean(unknown.Message),
+        PolishOpenDataApiException { ErrorCode: "count-not-ready" } => "CEPiK is still counting this query; ask the same question again in a moment.",
         // GUS answers an unknown or revoked key with an empty login result. Never echo the key.
         RegonAuthenticationException => "GUS did not accept the key in " + McpServerSetup.RegonKeyVariable + ". Check it, or remove the variable to hide lookup_regon.",
         // CEIDG answers 401/403 for a missing, expired or unauthorised token. Never echo the token.

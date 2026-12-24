@@ -12,6 +12,7 @@
     <Project Path="src/PolishOpenData.BialaLista.Offline/PolishOpenData.BialaLista.Offline.csproj" />
     <Project Path="src/PolishOpenData.BialaLista/PolishOpenData.BialaLista.csproj" />
     <Project Path="src/PolishOpenData.Bdl/PolishOpenData.Bdl.csproj" />
+    <Project Path="src/PolishOpenData.Cepik/PolishOpenData.Cepik.csproj" />
     <Project Path="src/PolishOpenData.Eli/PolishOpenData.Eli.csproj" />
     <Project Path="src/PolishOpenData.Sejm/PolishOpenData.Sejm.csproj" />
     <Project Path="src/PolishOpenData.Ceidg/PolishOpenData.Ceidg.csproj" />
@@ -29,6 +30,7 @@
     <Project Path="tests/PolishOpenData.BialaLista.Offline.Tests/PolishOpenData.BialaLista.Offline.Tests.csproj" />
     <Project Path="tests/PolishOpenData.BialaLista.Tests/PolishOpenData.BialaLista.Tests.csproj" />
     <Project Path="tests/PolishOpenData.Bdl.Tests/PolishOpenData.Bdl.Tests.csproj" />
+    <Project Path="tests/PolishOpenData.Cepik.Tests/PolishOpenData.Cepik.Tests.csproj" />
     <Project Path="tests/PolishOpenData.Eli.Tests/PolishOpenData.Eli.Tests.csproj" />
     <Project Path="tests/PolishOpenData.Sejm.Tests/PolishOpenData.Sejm.Tests.csproj" />
     <Project Path="tests/PolishOpenData.Ceidg.Tests/PolishOpenData.Ceidg.Tests.csproj" />
