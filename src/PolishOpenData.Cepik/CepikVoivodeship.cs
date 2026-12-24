@@ -132,17 +132,7 @@ public static class CepikVoivodeships
         }
 
         const string Prefix = "WOJEWODZTWO ";
-        string key;
-        try
-        {
-            key = Fold(text);
-        }
-        catch (ArgumentException)
-        {
-            // Normalize throws on invalid code points (unpaired surrogate, U+FFFE).
-            return false;
-        }
-
+        var key = Fold(text);
         if (key.StartsWith(Prefix, StringComparison.Ordinal))
         {
             key = key.Substring(Prefix.Length).Trim();
@@ -162,14 +152,28 @@ public static class CepikVoivodeships
 
     private static string Fold(string text)
     {
+        // Not string.Normalize: under invariant globalization it returns the text unchanged.
         var builder = new StringBuilder(text.Length);
-        foreach (var c in text.Trim().ToUpperInvariant().Normalize(NormalizationForm.FormD))
+        foreach (var c in text.Trim().ToUpperInvariant())
         {
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+            // Skipping the marks handles already-decomposed input.
+            if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
             {
-                // Ł has no decomposition.
-                builder.Append(c == 'Ł' ? 'L' : c);
+                continue;
             }
+
+            builder.Append(c switch
+            {
+                'Ą' => 'A',
+                'Ć' => 'C',
+                'Ę' => 'E',
+                'Ł' => 'L',
+                'Ń' => 'N',
+                'Ó' => 'O',
+                'Ś' => 'S',
+                'Ź' or 'Ż' => 'Z',
+                _ => c,
+            });
         }
 
         return builder.ToString();

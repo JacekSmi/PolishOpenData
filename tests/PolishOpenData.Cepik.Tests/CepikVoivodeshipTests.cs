@@ -12,6 +12,7 @@ public class CepikVoivodeshipTests
     [InlineData("slaskie", CepikVoivodeship.Slaskie)]
     [InlineData("kujawsko-pomorskie", CepikVoivodeship.KujawskoPomorskie)]
     [InlineData(" ŁÓDZKIE ", CepikVoivodeship.Lodzkie)]
+    [InlineData("S\u0301la\u0328skie", CepikVoivodeship.Slaskie)]
     public void TryParse_AcceptsCodesAndNames(string text, CepikVoivodeship expected)
     {
         Assert.True(CepikVoivodeships.TryParse(text, out var v));
@@ -28,7 +29,7 @@ public class CepikVoivodeshipTests
 
     [Fact]
     public void TryParse_RejectsBrokenUnicodeWithoutThrowing()
-        {
+    {
         Assert.False(CepikVoivodeships.TryParse(new string((char)0xD800, 1), out _));
         Assert.False(CepikVoivodeships.TryParse(new string((char)0xFFFE, 1), out _));
     }
